@@ -18,7 +18,7 @@ assert.ok(names.length, 'Nenhum jogo encontrado em games/');
 
 // todo jogo precisa ter script valido e um tile no menu
 for (const [name, html] of Object.entries(games)) {
-  const script = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
+  const script = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)]
     .map(match => match[1]).filter(Boolean).at(-1);
   assert.ok(script, `${name}: nenhum <script> inline encontrado`);
   try { new Function(script); }
@@ -1023,7 +1023,7 @@ const breach = games.breach;
     overlay: { hide: noop, show: noop }, onHide: noop, popEl: noop, toast: noop,
     rand: (a, b) => (a + b) / 2,
   };
-  const source = [...breach.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1]
+  const source = [...breach.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].at(-1)[1]
     .replace('(() => {', 'return (() => {')
     .replace('  render(performance.now());\n  requestAnimationFrame(loop);',
       `  return { jog, comecar, levarDano, update, entrarNaSala, pegarItens, minimapa,
