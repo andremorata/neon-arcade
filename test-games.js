@@ -52,7 +52,7 @@ assert.ok(hit(true).vx > 0, 'A bola deve sair da raquete do jogador para a direi
 assert.ok(hit(false).vx < 0, 'A bola deve sair da raquete da CPU para a esquerda');
 
 // jogos de placar crescente gravam o recorde em memoria antes de mostrar o resultado
-const BEST = { flappy: 'passed', hoops: 'score', siege: 'score', darts: 'youScore', archer: 'youScore', piano: 'score', bomber: 'score', enduro: 'score', racha: 'score', runner: 'score', river: 'score', brawl: 'score', salto: 'distancia', pinball: 'score', planador: 'distancia', nucleo: 'pico', torres: 'onda', garrafas: 'nivel' };
+const BEST = { flappy: 'passed', hoops: 'score', siege: 'score', darts: 'youScore', archer: 'youScore', piano: 'score', bomber: 'score', enduro: 'score', racha: 'score', runner: 'score', river: 'score', brawl: 'score', salto: 'distancia', pinball: 'score', planador: 'distancia', nucleo: 'pico', torres: 'onda', garrafas: 'nivel', fangspire: 'feitas' };
 // o slug grava dentro de fim(venceu), com bonus antes, entao fica fora do BEST
 assert.match(games.slug, /pb = Neon\.best\.update\('slug', score\)/, 'O Slug precisa gravar o recorde');
 // o wheels grava o total de estrelas dentro de chegou(), entao fica fora do BEST
@@ -92,6 +92,79 @@ for (const [key, variable] of Object.entries(BEST)) {
   assert.strictEqual(G.quanto(r, 0, 1), 0, 'garrafas: nao despeja em garrafa cheia');
   assert.strictEqual(G.quanto(r, 0, 2), 2, 'garrafas: despeja o bloco inteiro da cor do topo');
   assert.strictEqual(G.quanto(r, 0, 3), 0, 'garrafas: nao despeja sobre outra cor');
+}
+
+// ── FANGSPIRE ──────────────────────────────────────
+// O bloco de regras roda aqui: a campanha tem que fechar pra quem mira e usa
+// os poderes, e tem que cair pra quem deixa a luz parada.
+{
+  const src = games.fangspire;
+  const ini = src.indexOf('  // \u2500\u2500 regras \u2500\u2500'), fim = src.indexOf('  // \u2500\u2500 fim das regras \u2500\u2500');
+  assert.ok(ini > 0 && fim > ini, 'fangspire: marcadores do bloco de regras nao encontrados');
+  const F = new Function(src.slice(ini, fim) + '; return { PASSO, NOITES, ONDAS, PRECOS, DISTRITOS, PECAS, perfilNovo, novaNoite, passo, mirar, poder, escolher, comprar, ofertas, nascer, alvo, saltador, chefeVivo, emissor, preparando, pistaAlvo, pistaX, progresso, atributos };')();
+
+  // decide a cada 0,4 s: chefe com escudo, lobo agachado, alien, nevoa e, sem urgencia, a mina
+  function jogar(perfil, noite, fixo) {
+    const s = F.novaNoite(perfil, noite);
+    while (s.total < 20000 && ['jogando', 'peca', 'revanche'].includes(s.fase)) {
+      if (s.fase !== 'jogando') assert.ok(F.escolher(s, F.ofertas(s)[0]), 'fangspire: a peca oferecida tem que valer');
+      if (s.passo % 12 === 0) {
+        const b = F.chefeVivo(s), w = F.saltador(s), a = s.inimigos.find(F.emissor) || s.inimigos.find(e => e.nevoa);
+        F.mirar(s, fixo !== undefined ? fixo : b && (b.escudo > 0 || b.nevoa) ? F.pistaAlvo(b) : w && w.idade >= 234 ? w.pista : a ? F.pistaAlvo(a) : s.mina);
+        if (fixo === undefined && w && w.idade >= 246) F.poder(s, true);
+      }
+      F.passo(s);
+      s.ev.length = 0;
+    }
+    return s;
+  }
+  assert.strictEqual(F.DISTRITOS.length * 2, F.NOITES, 'fangspire: duas noites por distrito');
+  const p = F.perfilNovo();
+  for (let n = 1; n <= F.NOITES; n++) {
+    const s = jogar(p, n);
+    assert.strictEqual(s.fase, 'venceu', `fangspire: a noite ${n} precisa ser vencivel (onda ${s.onda}, vida ${s.vida})`);
+    assert.strictEqual(s.ganho, F.ONDAS * 5 + 10, `fangspire: a noite ${n} paga 40 engrenagens`);
+    assert.strictEqual(s.xpGanho, 120, `fangspire: a noite ${n} paga 120 de XP`);
+    assert.strictEqual(p.feitas, n, 'fangspire: vencer libera a noite seguinte');
+    for (const i of [0, 1, 2]) while (F.comprar(p, i));
+  }
+  assert.ok(Object.values(F.PECAS).every(x => x.nivel <= F.progresso(p.xp).nivel), 'fangspire: toda peca abre dentro da campanha');
+  for (const pista of [0, 1, 2]) {
+    const q = F.perfilNovo(), s = jogar(q, 1, pista);
+    assert.strictEqual(s.fase, 'perdeu', `fangspire: luz parada na pista ${pista} nao pode vencer`);
+    assert.strictEqual(q.derrotas[1], 1, 'fangspire: a derrota conta pra revanche');
+    assert.strictEqual(F.novaNoite(q, 1).fase, 'revanche', 'fangspire: a revanche abre com uma peca extra');
+  }
+
+  // regras isoladas, com o relogio longe das hordas
+  const cena = () => { const s = F.novaNoite(F.perfilNovo(), 1); s.passo = 340; s.canhao = 999; return s; };
+  const andar = (s, n) => { for (let i = 0; i < n; i++) F.passo(s); };
+  { // zumbi segue a luz ate 4 s, depois fixa a rota
+    const s = cena(), e = F.nascer(s, 'zumbi', 1);
+    F.mirar(s, 0); andar(s, 119); assert.strictEqual(e.pista, 0, 'fangspire: olhos acesos seguem a luz');
+    andar(s, 1); F.mirar(s, 2); andar(s, 5); assert.strictEqual(e.pista, 0, 'fangspire: depois de 4 s a rota fica fixa');
+  }
+  { // Pulso so cancela agachado; Barreira segura; sem nada o lobo tira 52
+    const lobo = fn => { const s = cena(), e = F.nascer(s, 'lobo', 1); e.idade = 210; fn(s, e); return s; };
+    assert.strictEqual(lobo(s => F.poder(s, true)).inimigos.length, 0, 'fangspire: Pulso cancela o salto');
+    assert.strictEqual(lobo((s, e) => { e.idade = 100; F.poder(s, true); }).inimigos.length, 1, 'fangspire: Pulso cedo so fere o lobo');
+    const b = lobo(s => { F.poder(s, false); assert.ok(!F.poder(s, true), 'fangspire: os dois poderes dividem a carga'); andar(s, 136); });
+    assert.strictEqual(b.vida, 120, 'fangspire: Barreira absorve o salto');
+    assert.strictEqual(lobo(s => andar(s, 136)).vida, 68, 'fangspire: o salto tira 52 de vida');
+  }
+  { // alien com escudo puxa o canhao; luz revela a nevoa; Capitao se divide
+    const s = cena(); F.nascer(s, 'zumbi', 1).idade = 200;
+    const a = F.nascer(s, 'alien', 0); assert.strictEqual(F.alvo(s), a, 'fangspire: alien com escudo protege o grupo');
+    const v = F.nascer(s, 'vampiro', 2); F.mirar(s, 2); andar(s, 1); assert.ok(!v.nevoa, 'fangspire: a luz revela o vampiro');
+    const c = cena(), chefe = F.nascer(c, 'zumbi', 1, 0), antes = chefe.vida;
+    F.mirar(c, 1); andar(c, 100);
+    assert.ok(chefe.vida === antes / 2 && c.inimigos.length === 3, 'fangspire: sem escudo o Capitao racha em dois fragmentos');
+  }
+  { // compra no meio da noite vale na hora
+    const s = cena(); s.perfil.moedas = 10;
+    assert.ok(F.comprar(s.perfil, 0, s) && s.dano === 93 && s.perfil.moedas === 0, 'fangspire: a compra entra na partida aberta');
+    assert.ok(!F.comprar(s.perfil, 1, s), 'fangspire: sem engrenagem nao compra');
+  }
 }
 
 // ── NEON WHEELS ────────────────────────────────────

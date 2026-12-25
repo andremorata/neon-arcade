@@ -1,0 +1,1788 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>FANGSPIRE — Arcade</title>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#080d1c">
+<link rel="stylesheet" href="../assets/css/neon-theme.css?v=fullscreen-1">
+<style>
+  .stage { --arw: 9; --arh: 16; --maxw: 460px; }   /* em celular em pé o script estica a altura até a da tela */
+  .stage { --ouro: #ffc765; --menta: #7df4ff; }
+  @media (min-width: 701px) { .stage { --chrome: 270px; } }   /* antes de jogar, o quadro inteiro cabe abaixo do placar */
+  /* em pé o tema reserva altura pro placar de fora, que aqui some na partida */
+  body.imersivo .app:has(.stage) .stage { --chrome: calc(env(safe-area-inset-top) + env(safe-area-inset-bottom)); }
+  /* capa: título em cima, texto embaixo e a noite rodando sozinha no meio */
+  .overlay.capa { background: linear-gradient(180deg, rgba(8,13,28,.8), rgba(8,13,28,.1) 32%, rgba(8,13,28,.1) 48%, rgba(8,13,28,.93) 70%); backdrop-filter: none; -webkit-backdrop-filter: none; padding-bottom: 14px; }
+  .overlay.capa h2 { margin: 44px 0 auto; filter: drop-shadow(0 4px 0 #3a1a3c); }
+  .overlay.capa .controls-hint { margin-top: 10px; }
+  .overlay.capa h2 { font-size: clamp(34px, 11vw, 48px); background: linear-gradient(180deg, #fff, #ffd27a 52%, #ff8a4d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .overlay.capa p { color: var(--text); }
+  .overlay .btn { background: var(--ouro); border-color: var(--ouro); }
+  .btn.sec { margin-top: 10px; background: none !important; color: var(--menta); border-color: rgba(125,244,255,.45) !important; box-shadow: none; }
+
+  /* comandos: três miras e dois poderes. Os mesmos botões servem dedo e mouse. */
+  .comandos { position: absolute; left: 2%; right: 2%; bottom: 1.2%; height: 10%; z-index: 5; display: flex; gap: 1.6%; align-items: stretch; container-type: size; }
+  .overlay:not(.hidden) ~ .comandos, .painel:not(.hidden) ~ .comandos { visibility: hidden; }
+  .miras { flex: 1; display: flex; gap: 3px; padding: 4px; border-radius: 999px; border: 1px solid rgba(255,199,101,.6); background: rgba(8,13,28,.92); }
+  .comandos button { font-family: 'Orbitron', sans-serif; font-weight: 700; cursor: pointer; padding: 0; touch-action: none; }
+  .miras button { flex: 1; border: 0; border-radius: 999px; background: none; color: var(--text); font-size: 38cqh; line-height: 1; }
+  .miras i { display: inline-block; font-style: normal; }
+  .miras button.on { background: var(--ouro); color: #080d1c; box-shadow: 0 0 18px rgba(255,199,101,.55); }
+  .poder { --cor: var(--ouro); height: 100%; aspect-ratio: 1; border: 0; border-radius: 50%; color: var(--cor); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    background: radial-gradient(closest-side, #0b1226 86%, transparent 88%), conic-gradient(var(--cor) var(--carga, 360deg), rgba(255,255,255,.14) 0); }
+  .poder .ic { font-size: 34cqh; line-height: 1; }
+  .poder .nome { font-size: 13.5cqh; letter-spacing: .02em; }
+  .poder.vazio .ic { color: #fff; font-size: 27cqh; }
+  #barreira { --cor: var(--menta); }
+  .poder:active, .miras button:active { transform: scale(.95); }
+
+  /* mapa, peças e oficina: o mesmo painel */
+  .painel { position: absolute; inset: 0; z-index: 12; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 12px; touch-action: pan-y;
+    padding: 64px 14px 16px; background: linear-gradient(180deg, rgba(8,13,28,.95), rgba(20,16,44,.96)); font-family: 'Orbitron', sans-serif; text-align: center; }
+  .painel.hidden { display: none; }
+  .stage:has(.painel:not(.hidden)) .pause-toggle { display: none; }
+  .painel h2 { color: var(--ouro); font-weight: 900; font-size: 26px; letter-spacing: .06em; line-height: 1; }
+  .painel .sub { font: 12px/1.45 'Space Mono', monospace; color: var(--text-dim); }
+  .painel .conta { display: block; margin-top: 4px; color: var(--text); }
+  .painel .conta b { color: var(--ouro); }
+  .painel h3 { font-size: 11px; letter-spacing: .2em; color: var(--menta); margin-bottom: -4px; }
+  .painel button { font-family: inherit; color: var(--text); cursor: pointer; }
+  .painel button:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; }
+  .mapa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .distrito { display: flex; flex-direction: column; justify-content: space-between; gap: 28px; padding: 8px 6px 6px; border-radius: 12px; border: 1px solid var(--cor); background-size: cover; background-position: 50% 12%; }
+  .distrito.travado { filter: saturate(.35) brightness(.7); }
+  .distrito .nome { font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+  .distrito > div { display: flex; gap: 5px; }
+  .noite { flex: 1; min-height: 46px; padding: 2px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: rgba(8,13,28,.82); }
+  .noite b { display: block; font-size: 16px; } .noite small { font-size: 12px; line-height: 1; }
+  .noite.feita { border-color: var(--cor); } .noite.feita small { color: var(--neon-green); }
+  .noite.atual { background: var(--ouro); border-color: #fff3cf; color: #080d1c; box-shadow: 0 0 16px rgba(255,199,101,.6); }
+  .noite:disabled { cursor: not-allowed; } .noite:disabled b { font-size: 13px; }
+  .oficina { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .melhoria { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 12px; border: 1px solid var(--ouro); background: rgba(255,199,101,.1); }
+  .melhoria b { font-size: 12px; } .melhoria .de { font-size: 16px; font-weight: 700; } .melhoria .de i { font-style: normal; font-size: 12px; color: var(--neon-green); }
+  .melhoria .un { font: 10px 'Space Mono', monospace; color: var(--text-dim); }
+  .melhoria .preco { font-size: 10px; font-weight: 700; color: var(--ouro); }
+  .melhoria.caro { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); } .melhoria.caro .preco { color: var(--text-dim); }
+  .pecas { display: flex; flex-direction: column; gap: 9px; }
+  .peca { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 14px; border-radius: 14px; border: 1px solid rgba(255,199,101,.65); background: rgba(17,29,44,.95); text-align: left; }
+  .peca .ic { font-size: 27px; } .peca b { display: block; font-size: 15px; } .peca small { font: 12px 'Space Mono', monospace; color: var(--menta); }
+  .peca > span:nth-child(2) { flex: 1; }
+  .peca kbd { font: 700 11px Orbitron; color: var(--text-dim); border: 1px solid rgba(255,255,255,.25); border-radius: 5px; padding: 3px 7px; }
+  .peca.ajuda { border-style: dashed; } .peca.ajuda[aria-pressed="true"] { background: rgba(255,199,101,.25); }
+  .painel .btn { color: #080d1c; background: var(--ouro); border-color: var(--ouro); flex-shrink: 0; }
+  @media (hover: hover) { .peca:hover, .melhoria:not(.caro):hover { background: rgba(255,199,101,.2); } .noite:not(:disabled):hover { border-color: #fff; } }
+  @media (pointer: coarse) { .peca kbd, .overlay .controls-hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <a href="../index.html"><h1>FANGSPIRE</h1></a>
+      <div class="tag">// | Defenda o farol com luz, mina e pulso | <a href="../index.html" style="color:var(--neon-cyan)">arcade</a></div>
+    </div>
+  </header>
+
+  <div class="dashboard" style="--dash-cols:4;">
+    <div class="stat"><span class="lbl">Noite</span><span class="val" id="noite">1</span></div>
+    <div class="stat"><span class="lbl">Recorde</span><span class="val" id="best" data-key="fangspire">0</span></div>
+    <div class="stat"><span class="lbl">Nível</span><span class="val" id="nivel">1</span></div>
+    <div class="stat"><span class="lbl">Engrenagens</span><span class="val" id="moedas">0</span></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <button class="sound-toggle" id="soundToggle" title="Som">🔊</button>
+    <button class="pause-toggle" id="pauseToggle" title="Pausa (P)">⏸</button>
+    <canvas id="game" width="540" height="960"></canvas>
+    <div class="overlay capa" id="overlay">
+      <h2 id="overlayTitle">FANGSPIRE</h2>
+      <p id="overlayText">Zumbis seguem a luz do farol: leve o grupo até a mina. A luz também quebra escudos e revela a névoa. O canhão atira sozinho. Quando um lobo se agachar, use o Pulso na pista dele ou erga a Barreira.</p>
+      <div class="sub" id="overlaySub"></div>
+      <div class="final-stats" id="finalStats" style="display:none;">
+        <div class="fstat"><span>Vida</span><b id="fsVida">0</b></div>
+        <div class="fstat"><span>Abates</span><b class="pink" id="fsAbates">0</b></div>
+        <div class="fstat"><span>Engrenagens</span><b class="gold" id="fsMoedas">0</b></div>
+      </div>
+      <button class="btn" id="startBtn">JOGAR</button>
+      <button class="btn sec" id="secBtn" style="display:none;"></button>
+      <div class="controls-hint">
+        <span class="key">← ↑ → mirar</span><span class="key">ESPAÇO pulso</span><span class="key">B barreira</span><span class="key">P pausa</span>
+      </div>
+    </div>
+    <div class="painel hidden" id="painel">
+      <h2 id="painelTitulo"></h2>
+      <div class="sub" id="painelSub"></div>
+      <div id="painelCorpo"></div>
+      <h3>OFICINA · FICA PRA SEMPRE</h3>
+      <div class="oficina" id="oficina"></div>
+      <button class="btn" id="painelBtn"></button>
+    </div>
+    <div class="comandos" id="comandos">
+      <div class="miras" role="group" aria-label="Mira da luz">
+        <button data-pista="0" tabindex="-1" aria-label="Luz na esquerda"><i style="rotate:-42deg">↑</i></button>
+        <button data-pista="1" tabindex="-1" aria-label="Luz no centro"><i>↑</i></button>
+        <button data-pista="2" tabindex="-1" aria-label="Luz na direita"><i style="rotate:42deg">↑</i></button>
+      </div>
+      <button class="poder" id="pulso" data-ic="☀" tabindex="-1" aria-label="Pulso"><span class="ic">☀</span><span class="nome">Pulso</span></button>
+      <button class="poder" id="barreira" data-ic="⛨" tabindex="-1" aria-label="Barreira"><span class="ic">⛨</span><span class="nome">Barreira</span></button>
+    </div>
+  </div>
+
+  <footer>// <a href="../index.html">← arcade</a> · doze noites, seis chefes · ← ↑ → miram a luz · o progresso fica salvo neste navegador</footer>
+</div>
+
+<script src="../assets/js/neon-core.js?v=fullscreen-1"></script>
+<script>
+(() => {
+  'use strict';
+  const Neon = window.Neon, clamp = Neon.clamp;
+  const canvas = Neon.$('game'), ctx = canvas.getContext('2d');
+  // Celular em pé: o quadro toma a altura que a tela tiver. As regras usam
+  // fração do quadro, então esticar não muda a partida.
+  const emPe = window.matchMedia && window.matchMedia('(max-width: 560px) and (orientation: portrait)').matches;
+  const W = 540, H = emPe ? clamp(Math.round(W * window.innerHeight / window.innerWidth), 900, 1060) : 960;
+  canvas.width = W; canvas.height = H;
+  canvas.closest('.stage').style.setProperty('--arw', String(W));
+  canvas.closest('.stage').style.setProperty('--arh', String(H));
+
+  // ── regras ──
+  // Bloco puro: sem Neon, sem canvas e sem sorteio. O test-games.js recorta
+  // daqui até o marcador de fim e joga a campanha inteira em Node.
+  // Tempo em passos de 1/30 s. Posição em fração do quadro (0..1), e a distância
+  // corrige o quadro em pé com PROP. Os números são os do Fangspire original;
+  // só o tamanho da campanha e o nível que libera cada peça mudaram.
+  const PASSO = 1 / 30, PROP = 0.563;
+  const NOITES = 12, ONDAS = 6, RECARGA = 540, RECARGA_MINA = 450, XP_MAX = 12744;
+  const PRECOS = [10, 30, 55, 85, 130, 190, 270, 380, 530, 720];
+  const DISTRITOS = [
+    { nome: 'Cais', chefe: 'Capitão do Lodo' },
+    { nome: 'Bosque', chefe: 'Lobo da Lua' },
+    { nome: 'Campanário', chefe: 'Condessa' },
+    { nome: 'Observatório', chefe: 'Nave-Mãe' },
+    { nome: 'Estufa', chefe: 'Matriarca' },
+    { nome: 'Eclipse', chefe: 'Fera do Eclipse' },
+  ];
+  const CHEFE_TIPO = ['zumbi', 'lobo', 'vampiro', 'alien', 'felino', 'lobo'];
+  const LADOS = ['esquerda', 'centro', 'direita'];
+  const PECAS = {
+    canhao:   { nome: 'Canhão',            desc: '+20 de dano por tiro',            icone: '🎯', nivel: 1 },
+    bobina:   { nome: 'Bobina',            desc: 'Pulso +200 · barreira +2 s',      icone: '⚡', nivel: 1 },
+    casco:    { nome: 'Blindagem',         desc: '+45 de vida',                     icone: '🛡️', nivel: 1 },
+    armadilha:{ nome: 'Mina de atração',   desc: 'Segura o grupo na mina por 2 s',  icone: '🧲', nivel: 3 },
+    cadeia:   { nome: 'Bobina em cadeia',  desc: '30% do tiro em outro alvo',       icone: '🔗', nivel: 5 },
+    bifocal:  { nome: 'Lente bifocal',     desc: 'Ilumina duas pistas a 75%',       icone: '🔦', nivel: 7 },
+    solar:    { nome: 'Morteiro solar',    desc: 'Explosão a cada 5 s no alvo',     icone: '☀️', nivel: 9 },
+  };
+  const OFICINA = [
+    { nome: 'Canhão', unidade: 'dano/tiro', soma: 13, icone: '🎯' },
+    { nome: 'Casco', unidade: 'de vida', soma: 12, icone: '🛡️' },
+    { nome: 'Lente', unidade: 'escudo/s', soma: 30, icone: '🔦' },
+  ];
+  const div = (a, b) => Math.trunc(a / b);
+  const distritoDe = noite => div(noite - 1, 2);
+  const temChefe = noite => noite % 2 === 0;
+
+  const perfilNovo = () => ({ feitas: 0, xp: 0, moedas: 0, oficina: [0, 0, 0], derrotas: Array(NOITES + 1).fill(0) });
+  function progresso(xp) {
+    let nivel = 1, resto = xp;
+    while (nivel < 60 && resto >= 96 + 4 * nivel) { resto -= 96 + 4 * nivel; nivel++; }
+    return { nivel, resto, custo: 96 + 4 * nivel };
+  }
+  function atributos(p) {
+    return [80 + 2 * (progresso(p.xp).nivel - 1) + 13 * p.oficina[0], 120 + 12 * p.oficina[1], 120 + 30 * p.oficina[2]];
+  }
+
+  // Pistas: três caminhos que descem e se juntam na praça do farol.
+  const CURVA = [[0.16, 0.23, 0.79], [0.35, 0.18, 0.81], [0.49, 0.25, 0.72], [0.59, 0.37, 0.62], [0.66, 0.5, 0.5]];
+  function pistaX(pista, y) {
+    if (pista === 1) return 0.5;
+    const c = pista === 0 ? 1 : 2;
+    for (let i = 1; i < CURVA.length; i++) {
+      const a = CURVA[i - 1], b = CURVA[i];
+      if (y <= b[0]) return a[c] + (b[c] - a[c]) * Math.max(0, (y - a[0]) / (b[0] - a[0]));
+    }
+    return 0.5;
+  }
+  const salta = e => e.tipo === 'lobo' || e.chefe !== null;
+  const preparando = e => salta(e) && e.idade >= 210 && e.idade < 315;
+  const voando = e => salta(e) && e.idade >= 315;
+  const chegou = e => e.idade >= (salta(e) ? 345 : 360);
+  const emissor = e => e.tipo === 'alien' && e.escudo > 0;
+  const rotaFixa = e => e.nevoa || e.tipo !== 'zumbi' && e.tipo !== 'vampiro' || e.chefe !== null || e.idade >= 120;
+  // a Nave-Mãe troca de sonda: a luz tem que ir na pista acesa, não na dela
+  const pistaAlvo = e => e.chefe === 3 ? div(e.idade, 65) % 3 : e.pista;
+  // k = fração do passo seguinte, só pro desenho andar liso entre dois passos
+  function posY(e, k = 0) {
+    const i = e.idade + k;
+    return salta(e) ? 0.18 + Math.min(i / 210, 1) * 0.24 + Math.max(0, i - 315) / 30 * 0.26 : 0.18 + i / 360 * 0.5;
+  }
+  const posX = (e, k = 0) => pistaX(e.pista, posY(e, k)) + e.desvio + (salta(e) ? 0 : (e.id % 3 - 1) * 0.041);
+  const distancia = e => Math.hypot((posX(e) - 0.5) * PROP, 0.68 - posY(e));
+
+  function maximo(s, tipo, elite, chefe, curado) {
+    const base = 400 + 8 * (s.noite - 1);
+    const fator = tipo === 'lobo' ? (elite ? 52 : 42) : tipo === 'alien' ? 6 : tipo === 'zumbi' ? 4 : 5;
+    const armadura = 4 * (s.noite - 1) + (tipo === 'lobo' ? 200 : tipo === 'alien' ? 160 : 0);
+    return {
+      vida: (chefe === null ? div(base * fator, 4) : base * 16) + 2 * s.derrotas + (curado ? base : 0),
+      escudo: (chefe === null ? armadura : chefe === 3 ? 600 : 340) + s.derrotas,
+    };
+  }
+
+  // fases: revanche · jogando · peca · venceu · perdeu
+  function novaNoite(perfil, noite) {
+    const [dano, vida] = atributos(perfil), derrotas = perfil.derrotas[noite];
+    return {
+      perfil, noite, derrotas, distrito: distritoDe(noite), fase: derrotas > 0 ? 'revanche' : 'jogando',
+      dano, vida, capacidade: vida, bonus: false, andar: 0, bobinas: 0, pecas: [],
+      onda: 1, passo: 0, total: 0, luz: 1, agiu: false,
+      recarga: 0, barreira: 0, mina: 0, minaRecarga: 0, canhao: 0, morteiro: 0, morteiroX: 0, morteiroY: 0,
+      inimigos: [], serie: 0, abates: 0, abatesNoite: 0, pagos: 0, ganho: 0, xpGanho: 0, ev: [],
+    };
+  }
+  const duracao = s => s.onda === ONDAS ? 66 : 39;
+  const saltador = s => s.inimigos.find(e => preparando(e) || voando(e));
+  const chefeVivo = s => s.inimigos.find(e => e.chefe !== null);
+  const segundaPista = s => s.pecas.includes('bifocal') ? (s.luz + 1) % 3 : -1;
+  const iluminado = (s, e) => pistaAlvo(e) === s.luz || pistaAlvo(e) === segundaPista(s);
+  const danoTiro = s => div(s.dano * (s.bonus ? 6 : 5), 5);
+  function ofertas(s) {
+    const lista = ['canhao', 'bobina', 'casco'], nivel = progresso(s.perfil.xp).nivel;
+    const extras = Object.keys(PECAS).slice(3).filter(p => PECAS[p].nivel <= nivel && !s.pecas.includes(p));
+    if (extras.length) lista[1] = extras[(s.noite + div(s.onda, 2)) % extras.length];
+    return lista;
+  }
+  function escolher(s, peca) {
+    if (s.fase !== 'peca' && s.fase !== 'revanche' || !ofertas(s).includes(peca)) return false;
+    if (s.fase === 'peca') s.andar = Math.min(2, s.andar + 1);
+    s.pecas.push(peca);
+    if (peca === 'canhao') s.dano += 20;
+    if (peca === 'bobina') s.bobinas++;
+    if (peca === 'casco') { s.capacidade += 45; s.vida += 45; }
+    s.fase = 'jogando';
+    return true;
+  }
+  // compra permanente; no meio da noite já vale pra partida aberta
+  function comprar(perfil, i, s) {
+    const n = perfil.oficina[i];
+    if (!(n < PRECOS.length) || perfil.moedas < PRECOS[n]) return false;
+    const antes = atributos(perfil);
+    perfil.moedas -= PRECOS[n];
+    perfil.oficina[i]++;
+    if (s) {
+      const depois = atributos(perfil);
+      s.dano += depois[0] - antes[0];
+      s.capacidade += depois[1] - antes[1];
+      s.vida += depois[1] - antes[1];
+    }
+    return true;
+  }
+
+  function mirar(s, pista) { s.agiu = true; s.luz = pista; }
+  function poder(s, pulso) {
+    if (s.fase !== 'jogando' || s.recarga > 0) return false;
+    s.agiu = true;
+    s.recarga = RECARGA;
+    if (!pulso) { s.barreira = 150 + 60 * s.bobinas; s.ev.push({ t: 'barreira' }); return true; }
+    let cancelou = false;
+    for (const e of s.inimigos) {
+      if (e.pista !== s.luz || voando(e)) continue;
+      if (preparando(e) && (e.chefe === null || !e.nevoa && e.escudo === 0)) {
+        cancelou = true;
+        s.ev.push({ t: 'cancelado', x: posX(e), y: posY(e) });
+        e.vida = 0;
+      } else if (!e.nevoa && e.chefe === null) e.vida -= 320 + 200 * s.bobinas;
+    }
+    s.ev.push({ t: 'pulso', pista: s.luz, cancelou });
+    recolher(s);
+    return true;
+  }
+  function recolher(s) {
+    for (const e of s.inimigos) {
+      if (e.vida > 0) continue;
+      if (s.agiu) s.abates++;
+      s.abatesNoite++;
+      s.ev.push({ t: 'morte', e });
+    }
+    s.inimigos = s.inimigos.filter(e => e.vida > 0);
+  }
+  // Alienígena com escudo protege o grupo: o canhão só acerta nele.
+  function alvo(s) {
+    const protegido = s.inimigos.some(emissor);
+    let melhor = null, d = Infinity;
+    for (const e of s.inimigos) {
+      if (voando(e) || protegido && !emissor(e)) continue;
+      const q = distancia(e);
+      if (q < d) { d = q; melhor = e; }
+    }
+    return melhor;
+  }
+  const atravessa = (s, e, escudo) => Math.max(0, (e.nevoa ? div(danoTiro(s), 4) : danoTiro(s)) - escudo);
+  function nascer(s, tipo, pista, chefe = null) {
+    const elite = tipo === 'lobo' && chefe === null && s.onda === ONDAS;
+    const m = maximo(s, tipo, elite, chefe, false);
+    const e = {
+      id: ++s.serie, tipo, elite, chefe, pista, vida: m.vida, vidaMax: m.vida, escudo: m.escudo, escudoMax: Math.max(1, m.escudo),
+      nevoa: tipo === 'vampiro' || chefe === 5, preso: 0, virou: false, idade: 0, desvio: 0,
+    };
+    s.inimigos.push(e);
+    return e;
+  }
+  function horda(s) {
+    const n = s.noite, t = s.passo, d = s.distrito, fim = (duracao(s) - 10) * 30;
+    if (t >= fim) return;
+    const periodo = n === 1 ? 270 : 255 + n % 4 * 9, grupo = div(t, periodo), vaga = div(t % periodo, 9);
+    const tamanho = n === 1 ? (s.onda === 1 && t < 270 ? 7 : s.onda + 4) : 5 + div(s.onda, 2) + Math.min(3, d);
+    if (t % periodo % 9 === 0 && vaga < tamanho) {
+      let tipo = 'zumbi';
+      if (d >= 2 && vaga === 1 && grupo % 2 === 0) tipo = 'vampiro';
+      if (d >= 3 && vaga === 0 && grupo % 2 === 1) tipo = 'alien';
+      if (d >= 4 && vaga === 3 && grupo % 2 === 0) tipo = 'felino';
+      nascer(s, tipo, (n - 1 + grupo + s.onda + vaga) % 3);
+    }
+    if ((t === 150 || t === 690 || t === 1230) && (s.onda > 1 || t === 150)) {
+      const rota = (s.onda + div(t, 540) + n) % 3;
+      if (s.onda === ONDAS && t === 1230 && temChefe(n)) { nascer(s, CHEFE_TIPO[d], rota, d); s.ev.push({ t: 'chefe' }); }
+      else nascer(s, 'lobo', rota);
+    }
+  }
+  function avancar(s) {
+    let dividiu = -1;
+    const taxa = (4 + s.perfil.oficina[2]) * (segundaPista(s) < 0 ? 4 : 3);
+    const dreno = div(s.total * taxa, 4) - div((s.total - 1) * taxa, 4);
+    for (const e of s.inimigos) {
+      if (e.preso > 0) { e.preso--; continue; }
+      let rota = rotaFixa(e) ? e.pista : s.luz;      // quem ainda tem os olhos acesos segue a luz
+      if ((e.tipo === 'felino' || e.chefe === 2) && e.idade === 150) {
+        rota = (e.pista + 1) % 3;
+        e.virou = true;
+        s.ev.push({ t: e.chefe === 2 ? 'sino' : 'rastro', x: posX(e), y: posY(e) });
+      }
+      if (rota !== e.pista) {
+        const y = posY(e);
+        e.desvio += pistaX(e.pista, y) - pistaX(rota, y);
+        e.pista = rota;
+      }
+      e.desvio *= 0.95;
+      e.idade++;
+      if (iluminado(s, e)) {
+        if (e.nevoa) { e.nevoa = false; s.ev.push({ t: 'revelado', x: posX(e), y: posY(e) }); }
+        const antes = e.escudo;
+        e.escudo = Math.max(0, e.escudo - dreno);
+        if (antes > 0 && e.escudo === 0) {
+          s.ev.push({ t: 'escudo', x: posX(e), y: posY(e) });
+          if (e.chefe === 0) { dividiu = e.pista; e.vida = div(e.vida, 2); }
+        }
+      }
+      if (e.nevoa && e.idade === 180) {
+        const cura = 400 + 8 * (s.noite - 1);
+        e.vida += cura; e.vidaMax += cura;
+        s.ev.push({ t: 'cura', x: posX(e), y: posY(e) });
+      }
+    }
+    if (dividiu >= 0) {
+      for (const j of [1, 2]) nascer(s, 'zumbi', (dividiu + j) % 3);
+      s.ev.push({ t: 'divisao' });
+    }
+  }
+  function pagar(s, n) { s.perfil.moedas += n; s.ganho += n; s.ev.push({ t: 'moeda', n }); }
+  function fecharOnda(s) {
+    const final = s.onda === ONDAS, p = s.perfil;
+    if (s.agiu && s.abates > 0) {
+      pagar(s, 5 - s.pagos + (final ? 10 : 0));
+      const xp = Math.min(XP_MAX - p.xp, div(80 * s.onda, ONDAS) - s.xpGanho + (final ? 40 : 0));
+      const antes = progresso(p.xp).nivel;
+      p.xp += xp; s.xpGanho += xp;
+      s.dano += 2 * (progresso(p.xp).nivel - antes);
+    }
+    if (final) {
+      s.fase = 'venceu';
+      p.derrotas[s.noite] = 0;
+      p.feitas = Math.max(p.feitas, s.noite);
+      return;
+    }
+    if (s.onda % 2 === 0) s.fase = 'peca';
+    s.onda++;
+    s.passo = 0; s.abates = 0; s.pagos = 0; s.agiu = false;
+    s.ev.push({ t: 'onda' });
+  }
+  function explodir(s, x, y, raio, fn) {
+    for (const e of s.inimigos) if (Math.hypot((posX(e) - x) * PROP, posY(e) - y) < raio) fn(e);
+  }
+  function passo(s) {
+    if (s.fase !== 'jogando') return;
+    s.total++;
+    s.recarga = Math.max(0, s.recarga - 1);
+    s.minaRecarga = Math.max(0, s.minaRecarga - 1);
+    s.barreira = Math.max(0, s.barreira - 1);
+    horda(s);
+    s.passo++;
+    avancar(s);
+    if (s.minaRecarga === 0 && s.inimigos.some(e => !salta(e) && e.pista === s.mina && e.idade >= 180 && e.idade < 205)) {
+      const x = pistaX(s.mina, 0.43);
+      s.ev.push({ t: 'mina', x, y: 0.43 });
+      for (const e of s.inimigos) {
+        if (salta(e)) continue;
+        if (Math.hypot((posX(e) - x) * PROP, posY(e) - 0.43) < 0.15) e.vida = 0;
+        else if (s.pecas.includes('armadilha') && e.pista === s.mina) e.preso = 60;
+      }
+      recolher(s);
+      s.mina = (s.mina + 2) % 3;
+      s.minaRecarga = RECARGA_MINA;
+    }
+    if (s.morteiro > 0 && --s.morteiro === 0) {
+      explodir(s, s.morteiroX, s.morteiroY, 0.12, e => { e.vida -= s.dano * 3; });
+      s.ev.push({ t: 'solar', x: s.morteiroX, y: s.morteiroY });
+      recolher(s);
+    }
+    if (--s.canhao <= 0) {
+      const e = alvo(s);
+      if (e) {
+        s.canhao = 10;
+        const golpe = danoTiro(s), protegia = emissor(e), escudo = e.escudo;
+        if (e.chefe === null || escudo === 0) {
+          e.vida -= atravessa(s, e, escudo);
+          if (!protegia) e.escudo = Math.max(0, escudo - golpe);
+        }
+        const x = posX(e), y = posY(e);
+        if (escudo > 0 && e.escudo === 0) s.ev.push({ t: 'escudo', x, y });
+        s.ev.push({ t: 'tiro', x, y, frio: escudo > 0, id: e.id });
+        if (s.pecas.includes('cadeia') && !protegia) {
+          const outro = s.inimigos.find(o => o !== e && o.chefe === null);
+          if (outro) { outro.vida -= div(golpe * 3, 10); s.ev.push({ t: 'cadeia', x, y, x2: posX(outro), y2: posY(outro), id: outro.id }); }
+        }
+        if (s.pecas.includes('solar') && s.morteiro === 0 && s.total % 150 < 10) { s.morteiro = 30; s.morteiroX = x; s.morteiroY = y + 0.04; }
+      }
+    }
+    recolher(s);
+    for (const e of s.inimigos) {
+      if (!chegou(e)) continue;
+      const perda = e.chefe !== null ? s.capacidade : e.elite ? 75 : e.tipo === 'lobo' ? 52 : 6;
+      if (s.barreira === 0) s.vida = Math.max(0, s.vida - perda);
+      s.ev.push({ t: s.barreira > 0 ? 'absorvido' : 'dano', perda, e });
+    }
+    s.inimigos = s.inimigos.filter(e => !chegou(e));
+    if (s.agiu && s.pagos < 3 && s.abates >= [1, 6, 12][s.pagos]) { s.pagos++; pagar(s, 1); }
+    if (s.vida === 0) {
+      s.fase = 'perdeu';
+      s.perfil.derrotas[s.noite] = Math.min(3, s.derrotas + 1);
+    } else if (s.passo >= duracao(s) * 30 && !s.inimigos.length) fecharOnda(s);
+  }
+  // ── fim das regras ──
+
+  // ── figuras ───────────────────────────────────────
+  // Cada personagem é desenhado uma vez por quadro de animação num canvas à
+  // parte (assar), ganha um contorno neon em volta da silhueta inteira e depois
+  // vira um drawImage. É isso que deixa trinta inimigos na tela baratos e
+  // separados do fundo. Coordenadas: pé em (0, 0), y negativo sobe.
+  const TINTA = '#070a18';
+  const P = d => new Path2D(d);
+  const TAU = Math.PI * 2;
+  function tom(c, y0, y1, ...cores) {
+    const g = c.createLinearGradient(0, y0, 0, y1);
+    cores.forEach((k, i) => g.addColorStop(i / (cores.length - 1), k));
+    return g;
+  }
+  function forma(c, d, cor, lw = 5, borda = TINTA) {
+    const p = typeof d === 'string' ? P(d) : d;
+    c.fillStyle = cor; c.fill(p);
+    if (lw) { c.lineWidth = lw; c.strokeStyle = borda; c.stroke(p); }
+    return p;
+  }
+  function traco(c, d, cor, lw = 3) { c.lineWidth = lw; c.strokeStyle = cor; c.stroke(typeof d === 'string' ? P(d) : d); }
+  function oval(c, x, y, rx, ry, cor, lw = 0, borda = TINTA, giro = 0) {
+    c.beginPath(); c.ellipse(x, y, rx, ry, giro, 0, TAU);
+    if (cor) { c.fillStyle = cor; c.fill(); }
+    if (lw) { c.lineWidth = lw; c.strokeStyle = borda; c.stroke(); }
+  }
+  // membro grosso com contorno: a mesma linha duas vezes, tinta por baixo
+  function membro(c, d, cor, lw) { traco(c, d, TINTA, lw + 8); traco(c, d, cor, lw); }
+  function lados(c, fn) { fn(1); c.save(); c.scale(-1, 1); fn(-1); c.restore(); }
+  function brilhar(c, cor, r, fn) { c.save(); c.shadowColor = cor; c.shadowBlur = r * c.getTransform().a; fn(); c.restore(); }
+  function dentro(c, p, fn) { c.save(); c.clip(p); fn(); c.restore(); }
+
+  function zumbi(c, { w = 0, aceso = true }) {
+    const passo = Math.sin(w), pele = ['#c9ffd9', '#6fdcaa', '#2c8f80'];
+    lados(c, s => {
+      const L = Math.max(0, s * passo) * 13;
+      forma(c, `M4 -48 L35 -48 L33 ${-12 - L} L9 ${-12 - L}Z`, '#343a78');
+      forma(c, `M6 ${-18 - L} L33 ${-18 - L} Q47 ${-13 - L} 46 ${-3 - L} Q45 ${1 - L} 38 ${1 - L} L8 ${1 - L} Q3 ${-7 - L} 6 ${-18 - L}Z`, '#5b4a94');
+      traco(c, `M12 ${-9 - L} L36 ${-9 - L}`, '#a798e0', 3);
+    });
+    c.save(); c.translate(passo * 2, 0);
+    forma(c, 'M-36 -94 Q-48 -66 -40 -38 L-28 -46 L-18 -32 L-6 -45 L6 -32 L18 -46 L28 -34 L40 -40 Q48 -66 36 -94 Q0 -106 -36 -94Z', tom(c, -100, -34, '#8d80dc', '#3a3482'));
+    forma(c, 'M-11 -98 L11 -98 L15 -45 L6 -33 L-6 -46 L-14 -42Z', pele[2], 3);
+    traco(c, 'M-10 -80 Q0 -75 11 -80 M-11 -69 Q0 -64 12 -69 M-12 -58 Q0 -53 13 -58', '#a6f5cb', 3.5);
+    traco(c, 'M-32 -84 L-24 -52 M32 -84 L26 -54', '#c6bcff', 3);
+    lados(c, s => {
+      const b = s * passo * 6;
+      forma(c, `M40 -74 L57 -72 L61 ${-48 + b} L42 ${-46 + b}Z`, pele[1]);
+      forma(c, 'M27 -95 Q52 -100 62 -78 L58 -62 L49 -71 L41 -60 L34 -70 Q26 -80 27 -95Z', tom(c, -98, -60, '#9d90ea', '#4a4298'));
+      const dedos = `M43 ${-42 + b} L40 ${-26 + b} M52 ${-41 + b} L52 ${-22 + b} M61 ${-43 + b} L65 ${-27 + b}`;
+      membro(c, dedos, pele[0], 7);
+      oval(c, 52, -46 + b, 14, 11, pele[1], 5);
+      traco(c, dedos, pele[0], 7);
+    });
+    c.translate(passo * 2.5, -100 - Math.abs(passo) * 3); c.rotate(passo * 0.07);
+    lados(c, () => forma(c, 'M38 -42 Q56 -52 54 -32 Q52 -18 38 -22Z', pele[2]));
+    const cranio = forma(c, 'M-42 -38 Q-45 -80 0 -82 Q45 -80 42 -38 Q42 -18 30 -11 L25 6 Q0 15 -25 6 L-30 -11 Q-42 -18 -42 -38Z', tom(c, -82, 10, ...pele));
+    dentro(c, cranio, () => {
+      c.fillStyle = 'rgba(7,40,60,.34)'; c.fill(P('M20 -90 Q34 -40 14 20 L60 20 L60 -90Z'));
+      c.fillStyle = 'rgba(255,255,255,.4)'; c.fill(P('M-34 -50 Q-32 -72 -12 -74 Q-26 -64 -27 -46Z'));
+    });
+    forma(c, 'M4 -78 Q10 -98 24 -89 Q42 -90 39 -70 Q42 -56 28 -58 L19 -63 L9 -61 Q0 -66 4 -78Z', '#ff8fc0', 4);
+    traco(c, 'M12 -76 Q17 -84 22 -77 Q27 -70 33 -76 M16 -67 Q22 -72 27 -65', '#b13d80', 3);
+    forma(c, 'M-39 -56 L-50 -78 L-34 -73 L-32 -95 L-19 -81 L-9 -96 L1 -78 Q-20 -74 -39 -56Z', '#4c3f9e', 4);
+    oval(c, -17, -36, 15, 16, '#0d1230'); oval(c, 19, -34, 12, 13, '#0d1230');
+    if (aceso) brilhar(c, '#ffd34d', 9, () => {
+      oval(c, -17, -36, 11.5, 12.5, '#ffd84f'); oval(c, 19, -34, 9, 10, '#ffd84f');
+      oval(c, -19, -39, 4, 4.5, '#fffbe0'); oval(c, 17, -37, 3, 3.5, '#fffbe0');
+    });
+    else brilhar(c, '#ff4d6a', 5, () => { oval(c, -17, -35, 6, 4, '#ff6b7d'); oval(c, 19, -33, 5, 3.5, '#ff6b7d'); });
+    traco(c, 'M-2 -23 L-4 -17 M4 -23 L6 -17', '#0d1230', 3);
+    const boca = forma(c, 'M-22 -12 Q0 -19 24 -12 L19 3 Q0 10 -18 3Z', '#3a0f3a', 4);
+    dentro(c, boca, () => { c.fillStyle = '#f4ffe6'; c.fill(P('M-19 -16 L-9 -16 L-12 -5 L-17 -6Z M-4 -18 L4 -18 L3 -8 L-3 -8Z M10 -17 L20 -15 L17 -5 L12 -6Z M-10 9 L-3 9 L-5 0Z M7 9 L14 7 L11 -1Z')); });
+    c.restore();
+  }
+
+  // Quadrúpede de frente: lobo, felino e três chefes saem deste mesmo esqueleto.
+  // modo: 'anda' · 'arma' (agachado, vai saltar) · 'salta'
+  function fera(c, o, { w = 0, modo = 'anda' }) {
+    const [claro, meio, escuro] = o.pelo, passo = Math.sin(w), arma = modo === 'arma', salta = modo === 'salta';
+    c.save();
+    if (arma) c.scale(1.07, 0.88);
+    if (salta) c.translate(0, -14);
+    if (o.atras) o.atras(c, w, modo);
+    const cauda = `M52 -52 Q${112 + passo * 5} -58 ${98 + passo * 9} -118 Q${96 + passo * 10} -134 ${84 + passo * 10} -136`;
+    membro(c, cauda, meio, 17);
+    if (o.listras) { c.save(); c.setLineDash([9, 13]); c.lineCap = 'butt'; traco(c, cauda, o.listras, 17); c.restore(); }
+    lados(c, s => {                                          // patas de trás
+      const L = Math.max(0, -s * passo) * 6;
+      c.save();
+      if (salta) { c.translate(12, -6); c.rotate(0.35); }
+      forma(c, `M40 -72 Q92 -74 92 -30 L92 -14 L52 -12Z`, escuro);
+      forma(c, `M50 ${-18 - L} Q76 ${-28 - L} 100 ${-15 - L} Q105 ${-2 - L} 94 ${-L} L56 ${-L} Q46 ${-7 - L} 50 ${-18 - L}Z`, meio);
+      forma(c, `M60 ${-5 - L} l8 0 l-3 10Z M74 ${-5 - L} l8 0 l-3 10Z M87 ${-5 - L} l8 0 l-2 10Z`, o.garras, 2.5);
+      c.restore();
+    });
+    forma(c, 'M-76 -30 Q-94 -108 -36 -134 Q0 -146 36 -134 Q94 -108 76 -30 Q0 -12 -76 -30Z', tom(c, -140, -20, meio, escuro));
+    if (o.dorso) o.dorso(c);
+    if (o.listras) lados(c, () => forma(c, 'M44 -128 Q58 -112 52 -96 Q64 -106 60 -122Z M66 -110 Q76 -90 66 -74 Q82 -84 80 -100Z M80 -80 Q84 -62 74 -50 Q88 -56 88 -70Z', o.listras, 0));
+    // juba: três coroas de espinhos, da mais escura e longa pra mais clara
+    const eriça = arma ? 1.14 : 1;
+    if (o.juba) o.juba.forEach((cor, j) => {
+      const n = 13 - j * 2, R = (108 - j * 14) * eriça, r = (72 - j * 11);
+      let d = '';
+      for (let i = 0; i <= n * 2; i++) {
+        const a = Math.PI * (1.14 - 1.28 * i / (n * 2)), q = i % 2 ? R + (i % 4 === 1 ? 9 : 0) : r;
+        d += `${i ? 'L' : 'M'}${(Math.cos(a) * q * 1.02).toFixed(1)} ${(-84 - Math.sin(a) * q * 0.86).toFixed(1)}`;
+      }
+      forma(c, d + 'Z', cor, 4);
+    });
+    if (o.costas) o.costas(c, w);
+    lados(c, s => {                                          // braços e garras da frente
+      const L = Math.max(0, s * passo) * 14;
+      c.save();
+      if (salta) { c.translate(44, -86); c.rotate(-0.95); c.translate(-44, 86); c.translate(0, 12); }
+      const braco = forma(c, `M24 -98 Q66 -114 80 -72 Q88 -44 78 ${-20 - L} L44 ${-18 - L} Q42 -46 22 -62Z`, tom(c, -106, -16, claro, meio, escuro));
+      if (o.listras) dentro(c, braco, () => forma(c, 'M84 -84 L50 -78 L84 -70Z M88 -58 L54 -52 L88 -44Z', o.listras, 0));
+      if (o.fissura) traco(c, `M62 -92 L56 -76 L68 -64 L58 -48 L66 -34`, o.fissura, 4);
+      forma(c, `M37 ${-23 - L} Q60 ${-37 - L} 86 ${-21 - L} Q96 ${-6 - L} 85 ${-L} L42 ${-L} Q30 ${-7 - L} 37 ${-23 - L}Z`, claro);
+      forma(c, `M40 ${-7 - L} l11 0 l-6 17Z M54 ${-6 - L} l11 0 l-5 18Z M68 ${-6 - L} l11 0 l-4 18Z M80 ${-9 - L} l9 1 l-1 15Z`, o.garras, 3);
+      c.restore();
+    });
+    forma(c, 'M-36 -82 L-25 -46 L-14 -58 L0 -26 L14 -58 L25 -46 L36 -82Z', claro, 4);
+    // cabeça
+    c.translate(passo * 2, (arma ? -66 : -82) + Math.abs(passo) * 2); c.scale(1.12, 1.12);
+    if (o.chifres) lados(c, () => {
+      forma(c, 'M16 -36 Q54 -52 48 -92 Q80 -52 42 -18Z', tom(c, -92, -18, '#fff0c4', o.chifres));
+      traco(c, 'M36 -42 L46 -34 M46 -56 L57 -50 M50 -70 L60 -68', TINTA, 3);
+    });
+    lados(c, () => {
+      if (o.redonda) { oval(c, 34, -42, 15, 15, meio, 5); oval(c, 34, -40, 7, 8, '#ff9fb2'); }
+      else { forma(c, 'M10 -40 L40 -88 L47 -26Z', meio); forma(c, 'M23 -42 L38 -71 L40 -32Z', o.orelha || '#ff7fae', 0); }
+    });
+    const cara = forma(c, 'M-42 -22 L-56 -10 L-43 -6 L-50 10 L-33 9 Q-24 32 0 36 Q24 32 33 9 L50 10 L43 -6 L56 -10 L42 -22 Q36 -50 0 -52 Q-36 -50 -42 -22Z', tom(c, -52, 34, claro, meio));
+    if (o.listras) dentro(c, cara, () => forma(c, 'M-5 -56 L5 -56 L0 -32Z M-22 -56 L-13 -56 L-11 -34Z M22 -56 L13 -56 L11 -34Z M-58 -14 L-32 -8 L-58 -4Z M58 -14 L32 -8 L58 -4Z', o.listras, 0));
+    forma(c, 'M-40 -26 L-5 -7 L0 -18 L5 -7 L40 -26 L24 -38 L0 -30 L-24 -38Z', o.testa || escuro, 0);
+    lados(c, () => {
+      forma(c, 'M7 -9 L37 -25 Q38 -5 20 -3Z', '#0d0718', 0);
+      brilhar(c, o.olhos, arma ? 13 : 8, () => forma(c, 'M12 -10 L34 -20 Q33 -8 20 -6Z', o.olhos, 0));
+      oval(c, 23, -12, 2.4, 4.5, '#fffdf0');
+    });
+    const goela = salta || arma ? 9 : 0;
+    const boca = forma(c, `M-23 8 Q0 14 23 8 L18 ${30 + goela} Q0 ${44 + goela} -18 ${30 + goela}Z`, '#4a0a2e', 4);
+    dentro(c, boca, () => { oval(c, 0, 38 + goela, 11, 12, '#ff5f8a'); });
+    forma(c, 'M-19 -5 Q0 -15 19 -5 L25 9 Q12 18 0 12 Q-12 18 -25 9Z', o.focinho || claro, 4);
+    forma(c, 'M-9 -7 Q0 -12 9 -7 L0 4Z', '#120a20', 0);
+    const D = o.sabre || 0;
+    lados(c, () => {
+      forma(c, `M8 12 L20 11 L${15} ${30 + D}Z`, '#fffbe8', 3);
+      forma(c, `M8 ${36 + goela} L15 ${33 + goela} L12 ${23 + goela}Z`, '#fffbe8', 2);
+    });
+    if (o.marca) o.marca(c);
+    c.restore();
+  }
+
+  const cogumelo = (c, x, y, k) => {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    forma(c, 'M-6 4 L-5 -20 L5 -20 L6 4Z', '#e9ffcf', 4);
+    brilhar(c, '#9dff4a', 7, () => forma(c, 'M-24 -16 Q-22 -42 0 -43 Q22 -42 24 -16 Q0 -8 -24 -16Z', tom(c, -43, -12, '#e4ff8a', '#5fd62e'), 4));
+    oval(c, -8, -28, 4, 3, '#fbffe0'); oval(c, 8, -23, 3, 2.4, '#fbffe0');
+    c.restore();
+  };
+  const flor = (c, x, y, k) => {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    for (let i = 0; i < 7; i++) { c.save(); c.rotate(i / 7 * TAU); forma(c, 'M-11 -8 Q-19 -38 0 -44 Q19 -38 11 -8Z', tom(c, -44, 0, '#ff9ac6', '#e0246f'), 4); c.restore(); }
+    oval(c, 0, 0, 17, 15, '#3d0a2c', 4);
+    forma(c, 'M-15 -5 L-9 5 L-4 -7 L0 5 L5 -7 L9 5 L15 -5 Q8 -17 0 -16 Q-8 -17 -15 -5Z', '#ffe169', 0);
+    c.restore();
+  };
+  // asa de morcego: membrana recortada e as varetas por cima
+  function asa(c, bate, cores, vareta) {
+    lados(c, () => {
+      forma(c, `M14 -96 Q44 ${-158 - bate} 106 ${-150 - bate} Q92 ${-128 - bate} 102 -98 Q84 -100 84 -70 Q68 -78 60 -50 Q44 -66 16 -58Z`, tom(c, -160, -50, ...cores));
+      traco(c, `M18 -92 Q50 ${-136 - bate} 100 ${-146 - bate} M20 -88 Q60 -112 98 -100 M20 -82 Q54 -88 82 -74 M20 -74 Q42 -72 60 -54`, vareta, 3.5);
+    });
+  }
+
+  const LOBO = {
+    pelo: ['#9c8cf5', '#5b46b8', '#2c2068'], juba: ['#2496c4', '#4fe0f7', '#c4fdff'], olhos: '#ffb52e', garras: '#fff6dc', focinho: '#c3b7ff',
+  };
+  const ELITE = { ...LOBO, pelo: ['#ff9aa0', '#b83a5e', '#5c1640'], juba: ['#c42a58', '#ff7a5c', '#ffd79a'], olhos: '#fff04d', focinho: '#ffc4c0' };
+  const FELINO = {
+    pelo: ['#ffc27a', '#f5852a', '#a3420f'], listras: '#3d1838', redonda: true, olhos: '#e6ff4d', garras: '#fff6dc', focinho: '#fff0d4', sabre: 14, testa: '#5a2030',
+    costas(c) { cogumelo(c, -50, -112, 1.1); cogumelo(c, 52, -114, 1); cogumelo(c, 0, -140, 1.55); },
+  };
+  const LUA = {
+    pelo: ['#ffffff', '#b9cdf5', '#5a73b8'], juba: ['#2a62dc', '#5cb0ff', '#e2f6ff'], olhos: '#4de8ff', garras: '#dfe8ff', focinho: '#ffffff', sabre: 6, testa: '#7d97dc',
+    marca(c) { brilhar(c, '#ffe27a', 9, () => forma(c, 'M4 -48 A12 12 0 1 0 10 -28 A10 10 0 1 1 4 -48Z', '#ffe27a', 2.5)); },
+    atras(c) { brilhar(c, '#a9d4ff', 14, () => { c.globalAlpha = 0.5; oval(c, 0, -112, 92, 88, null, 5, '#d6ecff'); c.globalAlpha = 1; }); },
+  };
+  const MATRIARCA = {
+    ...FELINO, pelo: ['#ffd08a', '#ff9130', '#a83c12'], olhos: '#5dff8f', sabre: 20,
+    costas(c) {
+      membro(c, 'M-70 -58 Q-92 -96 -52 -112 Q-10 -130 20 -108 Q56 -92 78 -62', '#3fae4e', 8);
+      membro(c, 'M-60 -92 Q-30 -76 0 -104 Q34 -78 66 -98', '#74e06a', 6);
+      lados(c, () => { forma(c, 'M74 -74 Q98 -86 104 -64 Q88 -56 74 -74Z M58 -112 Q84 -128 92 -108 Q76 -98 58 -112Z', '#7dea70', 4); });
+      flor(c, -54, -120, 0.72); flor(c, 56, -122, 0.72); flor(c, 0, -144, 1.12);
+    },
+  };
+  const ECLIPSE = {
+    pelo: ['#7a5f9e', '#3b2860', '#170d30'], juba: ['#2a1546', '#5a2f86', '#ff8a3d'], olhos: '#ff8a1f', garras: '#ffe0b0', focinho: '#6b5090', sabre: 16, chifres: '#b8864a', orelha: '#ff8a3d', fissura: '#ff9a3d', testa: '#1a0d30',
+    atras(c, w) {
+      brilhar(c, '#ff9a2e', 16, () => { oval(c, 0, -150, 40, 40, '#0a0514', 8, '#ffc04d'); });
+      c.save(); c.scale(1.24, 1.16); asa(c, Math.sin(w) * 10 + 10, ['#6a45a8', '#2a1850'], '#ff9a4d'); c.restore();
+    },
+  };
+
+  function vampiro(c, { w = 0 }) {
+    const f = Math.sin(w), paira = f * 4;
+    c.save(); c.globalAlpha = 0.6;
+    oval(c, -20 + f * 5, -8, 34, 11, '#8a5fe0'); oval(c, 24 - f * 5, -6, 30, 9, '#6a45c4'); oval(c, 0, -13, 24, 10, '#c4a6ff');
+    c.restore();
+    c.save(); c.translate(0, -10 + paira);
+    asa(c, f * 13, ['#ff5fae', '#c42079', '#5e1050'], '#ffb0d8');
+    lados(c, () => forma(c, 'M1 -52 L16 -52 L13 -18 L4 -10Z', '#262054'));
+    forma(c, 'M-23 -96 L23 -96 L19 -50 L0 -34 L-19 -50Z', tom(c, -96, -34, '#4a3f98', '#221c50'));
+    forma(c, 'M-10 -98 L10 -98 L7 -78 L0 -64 L-7 -78Z', '#fff3f8', 3);
+    brilhar(c, '#ff3b5c', 6, () => oval(c, 0, -86, 5.5, 6.5, '#ff4d6a', 2.5));
+    lados(c, s => {
+      const b = s * f * 4;
+      forma(c, `M16 -94 Q40 -94 50 ${-78 + b} L42 ${-64 + b} Q30 -76 17 -74Z`, '#3a3180');
+      const g = `M46 ${-78 + b} L42 ${-96 + b} M53 ${-79 + b} L55 ${-98 + b} M59 ${-74 + b} L68 ${-90 + b}`;
+      membro(c, g, '#e8d8ff', 5); oval(c, 52, -73 + b, 10, 9, '#cdb6f7', 4.5); traco(c, g, '#e8d8ff', 5);
+      forma(c, 'M6 -94 Q30 -104 44 -128 Q48 -100 28 -80Z', tom(c, -126, -80, '#ff4d8d', '#8f1552'));
+    });
+    c.translate(0, -100);
+    lados(c, () => forma(c, 'M27 -34 L58 -54 L34 -12Z', '#cdb6f7'));
+    forma(c, 'M-33 -36 Q-36 -8 -16 5 L0 14 L16 5 Q36 -8 33 -36 Q30 -64 0 -66 Q-30 -64 -33 -36Z', tom(c, -66, 12, '#f1e6ff', '#b89cf0'));
+    forma(c, 'M-37 -28 Q-46 -80 0 -84 Q46 -80 37 -28 L29 -48 L12 -53 L0 -32 L-12 -53 L-29 -48Z', tom(c, -84, -30, '#7a5fe0', '#2a1e60'));
+    traco(c, 'M-26 -62 Q-16 -76 0 -77 M12 -70 Q24 -64 30 -52', '#c9b8ff', 3.5);
+    lados(c, () => {
+      forma(c, 'M5 -21 L29 -33 Q30 -13 15 -13Z', '#1a0a2e', 0);
+      brilhar(c, '#ff3b5c', 8, () => forma(c, 'M9 -21 L26 -29 Q26 -16 15 -16Z', '#ff5570', 0));
+      oval(c, 18, -22, 2.4, 3.4, '#fff');
+    });
+    const boca = forma(c, 'M-15 -5 Q0 1 15 -5 Q10 9 0 9 Q-10 9 -15 -5Z', '#4a0a2e', 3);
+    dentro(c, boca, () => { c.fillStyle = '#fff'; c.fill(P('M-12 -6 L-4 -5 L-8 6Z M12 -6 L4 -5 L8 6Z')); });
+    c.restore();
+  }
+
+  function alien(c, { w = 0, orbe = true }) {
+    const f = Math.sin(w), corT = '#a07af0';
+    c.save(); c.translate(0, f * 3 - 4);
+    for (const [x, s] of [[-34, 1], [34, -1], [-22, -1], [22, 1], [-8, 1], [9, -1]]) {
+      const v = Math.sin(w + x) * 8, fora = Math.abs(x) > 30, k = Math.sign(x);
+      const d = fora ? `M${x} -58 Q${x + k * 26} -46 ${x + k * 28} ${-24 + v} Q${x + k * 26} ${-4 + v} ${x + k * 10} ${-12 + v}`
+        : `M${x} -54 Q${x * 1.5 + s * v} -32 ${x * 1.6 - s * v} ${-4 - Math.abs(x) * 0.3}`;
+      membro(c, d, corT, 13); traco(c, d, '#dcc8ff', 3.5);
+    }
+    lados(c, () => { membro(c, `M22 -128 Q32 -152 ${44 + f * 4} -156`, '#8f6be8', 4); brilhar(c, '#5ff6ff', 8, () => oval(c, 45 + f * 4, -157, 7, 7, '#8ffaff', 3)); });
+    const cabeca = forma(c, 'M-55 -84 Q-60 -144 0 -146 Q60 -144 55 -84 Q50 -54 24 -46 Q0 -40 -24 -46 Q-50 -54 -55 -84Z', tom(c, -146, -44, '#eadcff', '#a583f2', '#5a3bb8'));
+    dentro(c, cabeca, () => {
+      c.fillStyle = 'rgba(30,10,80,.3)'; c.fill(P('M26 -150 Q50 -96 18 -40 L70 -40 L70 -150Z'));
+      oval(c, 34, -124, 8, 6, '#7d5ad4'); oval(c, 20, -134, 5, 4, '#7d5ad4'); oval(c, 44, -106, 5, 6, '#7d5ad4');
+      oval(c, -28, -124, 15, 9, 'rgba(255,255,255,.75)', 0, TINTA, -0.6);
+    });
+    lados(c, () => {
+      const p = 'M6 -72 Q14 -100 46 -98 Q50 -68 24 -61 Q9 -60 6 -72Z';
+      brilhar(c, '#ffe14d', 8, () => forma(c, p, '#ffdf3d', 5));
+      dentro(c, P(p), () => { oval(c, 40, -98, 20, 13, '#fff7b0'); });
+      oval(c, 23, -78, 4, 8, '#2a1240', 0, TINTA, 0.5);
+    });
+    traco(c, 'M-7 -54 Q0 -50 7 -54', '#2a1240', 3.5);
+    if (orbe) brilhar(c, '#3df2ff', 14, () => { oval(c, 0, -28, 12, 12, '#4df0ff', 3); oval(c, -3, -31, 5, 5, '#eaffff'); });
+    c.restore();
+  }
+
+  function capitao(c, { w = 0 }) {
+    const f = Math.sin(w), lodo = ['#dcff9a', '#6fe07a', '#1f8f6a'];
+    lados(c, s => {
+      const L = Math.max(0, s * f) * 10;
+      forma(c, `M8 -58 L50 -58 L50 ${-22 - L} L14 ${-22 - L}Z`, '#2a2f66');
+      forma(c, `M10 ${-30 - L} L54 ${-30 - L} L56 ${-14 - L} Q70 ${-10 - L} 68 ${-L} L12 ${-L}Z`, tom(c, -30, 0, '#8a5a4a', '#4a2838'));
+      traco(c, `M14 ${-22 - L} L54 ${-22 - L}`, '#ffd27a', 4);
+    });
+    c.save(); c.translate(f * 2.5, 0);
+    forma(c, 'M-64 -158 Q-92 -96 -74 -30 L-52 -44 L-34 -28 L-14 -42 L0 -28 L14 -42 L34 -28 L52 -44 L74 -30 Q92 -96 64 -158 Q0 -182 -64 -158Z', tom(c, -170, -30, '#5a63d6', '#232a72'));
+    const barriga = forma(c, 'M-30 -160 Q-44 -96 -32 -52 L32 -52 Q44 -96 30 -160Z', tom(c, -160, -50, lodo[1], lodo[2]), 4);
+    dentro(c, barriga, () => { oval(c, -14, -112, 9, 14, 'rgba(230,255,180,.55)'); oval(c, 16, -82, 7, 6, lodo[0]); oval(c, 6, -128, 4, 4, lodo[0]); });
+    lados(c, () => { traco(c, 'M32 -158 Q46 -96 34 -50', '#ffd27a', 6); for (const y of [-136, -112, -88]) oval(c, 52, y, 4.5, 4.5, '#ffe08a', 2.5); });
+    forma(c, 'M-42 -72 L42 -72 L41 -54 L-41 -54Z', '#4a2838', 4);
+    forma(c, 'M-14 -77 L14 -77 L14 -49 L-14 -49Z', '#ffcf5a', 4); oval(c, 0, -63, 6, 6, '#4a2838');
+    lados(c, s => {
+      const b = s * f * 7;
+      forma(c, `M50 -154 Q104 -156 110 -102 L108 ${-72 + b} L66 ${-70 + b} L60 -104Z`, tom(c, -156, -70, '#6a74ea', '#2b3280'));
+      traco(c, `M66 ${-80 + b} L108 ${-82 + b}`, '#ffd27a', 6);
+      brilhar(c, '#7dff8a', 6, () => forma(c, `M58 ${-62 + b} Q58 ${-88 + b} 88 ${-86 + b} Q122 ${-84 + b} 120 ${-54 + b} Q119 ${-34 + b} 108 ${-30 + b} L105 ${-14 + b} Q101 ${-6 + b} 98 ${-16 + b} L95 ${-28 + b} L80 ${-28 + b} L77 ${-20 + b} Q73 ${-12 + b} 70 ${-22 + b} L69 ${-32 + b} Q58 ${-40 + b} 58 ${-62 + b}Z`, tom(c, -88, -12, ...lodo)));
+      traco(c, `M72 ${-36 + b} L71 ${-52 + b} M86 ${-34 + b} L86 ${-52 + b} M101 ${-37 + b} L102 ${-53 + b}`, '#1f8f6a', 4);
+      oval(c, 78, -73 + b, 9, 5, 'rgba(255,255,255,.7)');
+      forma(c, 'M40 -160 Q66 -184 92 -154 L88 -142 L80 -152 L72 -140 L64 -152 L56 -140 L48 -150Z', tom(c, -178, -140, '#ffe9a0', '#d08a2e'), 4);
+    });
+    c.translate(0, -160 + Math.abs(f) * 2);
+    forma(c, 'M-40 -34 Q-46 4 -36 14 Q-31 36 -23 18 Q-15 46 -7 24 Q1 54 9 24 Q18 44 23 18 Q32 34 36 12 Q46 2 40 -34Z', tom(c, -40, 48, ...lodo));
+    lados(c, () => {
+      forma(c, 'M6 -16 L33 -27 Q34 -6 17 -5Z', '#12203a', 0);
+      brilhar(c, '#ff9a2e', 10, () => forma(c, 'M10 -15 L30 -23 Q30 -9 17 -8Z', '#ffb03d', 0));
+    });
+    const boca = forma(c, 'M-18 4 Q0 -3 18 4 L14 15 Q0 9 -14 15Z', '#12303a', 3.5);
+    dentro(c, boca, () => { c.fillStyle = '#f7ffd8'; c.fill(P('M-14 0 L-7 0 L-10 10Z M-3 -2 L4 -2 L1 8Z M8 0 L15 0 L12 10Z')); });
+    forma(c, 'M-74 -24 Q-70 -70 -26 -80 Q0 -98 26 -80 Q70 -70 74 -24 Q38 -44 0 -42 Q-38 -44 -74 -24Z', tom(c, -92, -24, '#6a5fd0', '#2a2468'));
+    traco(c, 'M-70 -29 Q-36 -48 0 -47 Q36 -48 70 -29', '#ffd27a', 6);
+    traco(c, 'M0 -80 L0 -55 M-8 -74 L8 -74 M-12 -63 Q-8 -53 0 -53 Q8 -53 12 -63', '#ffe08a', 4.5);
+    forma(c, 'M-60 -44 Q-64 -22 -56 -14 Q-50 -22 -50 -46Z M48 -50 Q50 -32 56 -24 Q62 -34 60 -48Z', lodo[1], 3);
+    c.restore();
+  }
+
+  function condessa(c, { w = 0 }) {
+    const f = Math.sin(w);
+    c.save(); c.translate(0, f * 4 - 6);
+    c.save(); c.translate(0, -30); c.scale(1.12, 1.12); asa(c, 16 + f * 12, ['#ff4d7a', '#b0163f', '#4a0830'], '#ffb27a'); c.restore();
+    const saia = forma(c, 'M-20 -112 Q-34 -74 -76 -14 Q-60 2 -46 -8 Q-30 8 -14 -4 Q0 8 14 -4 Q30 8 46 -8 Q60 2 76 -14 Q34 -74 20 -112Z', tom(c, -112, 0, '#ff5f8a', '#c41f56', '#5e0c3c'));
+    dentro(c, saia, () => { traco(c, 'M-12 -100 Q-22 -50 -44 0 M12 -100 Q22 -50 44 0', '#7a0f40', 5); forma(c, 'M-10 -110 L10 -110 L18 6 L-18 6Z', '#3a1450', 0); });
+    traco(c, 'M-11 -104 L-19 -2 M11 -104 L19 -2', '#ffd27a', 4);
+    forma(c, 'M0 -74 l7 11 l-7 11 l-7 -11Z M0 -44 l7 11 l-7 11 l-7 -11Z', '#ffd27a', 0);
+    forma(c, 'M-26 -142 Q0 -152 26 -142 L19 -108 L0 -98 L-19 -108Z', tom(c, -146, -98, '#6a3aa0', '#2c124e'));
+    traco(c, 'M-20 -136 L0 -112 L20 -136', '#ffd27a', 4);
+    lados(c, s => {
+      const b = s * f * 5;
+      forma(c, `M20 -144 Q50 -146 62 ${-124 + b} L52 ${-108 + b} Q36 -122 20 -122Z`, tom(c, -146, -108, '#ff5f8a', '#a01848'));
+      const g = `M58 ${-122 + b} L55 ${-146 + b} M66 ${-122 + b} L71 ${-146 + b} M72 ${-114 + b} L86 ${-132 + b}`;
+      membro(c, g, '#ffe08a', 5); oval(c, 64, -115 + b, 11, 10, '#f3e4ff', 4.5); traco(c, g, '#ffe08a', 5);
+      forma(c, 'M8 -142 Q34 -154 46 -184 Q56 -148 28 -128Z', tom(c, -184, -128, '#ff4d6a', '#7a0f40'));
+    });
+    c.translate(0, -148);
+    for (const [x, y, r] of [[-38, -34, 21], [38, -34, 21], [-30, -62, 23], [30, -62, 23], [0, -74, 26], [-42, -10, 14], [42, -10, 14]]) oval(c, x, y, r, r, tom(c, y - r, y + r, '#ffffff', '#b9a6ee'), 5);
+    lados(c, () => { traco(c, 'M46 -36 Q42 -48 32 -42 M38 -66 Q32 -76 22 -68', '#8f7bd0', 3); forma(c, 'M28 -28 L54 -42 L34 -8Z', '#e6d4ff', 4); });
+    forma(c, 'M-31 -32 Q-34 -4 -14 8 L0 15 L14 8 Q34 -4 31 -32 Q24 -52 0 -52 Q-24 -52 -31 -32Z', tom(c, -52, 14, '#fff6ff', '#cdb4f5'), 4);
+    forma(c, 'M-34 -26 Q-30 -56 0 -40 Q30 -56 34 -26 Q40 -62 0 -64 Q-40 -62 -34 -26Z', '#efe6ff', 4);
+    lados(c, () => {
+      forma(c, 'M5 -18 L30 -30 Q30 -10 15 -10Z', '#2a0a2e', 0);
+      brilhar(c, '#ff2e55', 9, () => forma(c, 'M9 -18 L27 -26 Q26 -13 15 -13Z', '#ff3f62', 0));
+      oval(c, 18, -19, 2.4, 3.4, '#fff');
+    });
+    forma(c, 'M-11 -2 Q0 4 11 -2 Q6 9 0 9 Q-6 9 -11 -2Z', '#b8123f', 2.5);
+    forma(c, 'M-8 0 L-3 1 L-6 9Z M8 0 L3 1 L6 9Z', '#fff', 0);
+    brilhar(c, '#ffc84d', 7, () => forma(c, 'M-32 -72 L-36 -104 L-18 -88 L0 -114 L18 -88 L36 -104 L32 -72 Q0 -62 -32 -72Z', tom(c, -112, -66, '#fff0a8', '#e09a2e'), 4));
+    oval(c, 0, -84, 6, 7, '#ff3f62', 2.5); oval(c, -20, -80, 4, 4.5, '#6ff0ff', 2); oval(c, 20, -80, 4, 4.5, '#6ff0ff', 2);
+    c.translate(0, 26);
+    brilhar(c, '#ffc84d', 5, () => forma(c, 'M-11 8 Q-9 -10 0 -10 Q9 -10 11 8 L14 13 L-14 13Z', tom(c, -10, 13, '#fff0a8', '#d08a2e'), 3.5));
+    oval(c, f * 3, 15, 4, 4, '#a85f1a', 2);
+    c.restore();
+  }
+
+  function nave(c, { w = 0 }) {
+    const f = Math.sin(w);
+    c.save(); c.translate(0, f * 4 - 8);
+    c.save(); c.globalAlpha = 0.5; c.fillStyle = tom(c, -30, 6, '#5ff6ff', 'rgba(95,246,255,0)'); c.fill(P('M-34 -34 L34 -34 L62 8 L-62 8Z')); c.restore();
+    lados(c, () => { forma(c, 'M52 -44 L84 -22 L70 -48Z', '#3a3480'); });
+    c.save(); c.translate(0, -66); c.scale(0.62, 0.62); alien(c, { w, orbe: false }); c.restore();
+    const vidro = P('M-64 -92 Q-66 -176 0 -178 Q66 -176 64 -92 Q0 -74 -64 -92Z');
+    c.fillStyle = 'rgba(120,240,255,.17)'; c.fill(vidro); c.lineWidth = 5; c.strokeStyle = '#8ff6ff'; c.stroke(vidro);
+    traco(c, 'M-50 -112 Q-50 -152 -24 -164', 'rgba(255,255,255,.85)', 6);
+    const casco = forma(c, 'M-122 -66 Q-98 -102 -62 -100 Q0 -80 62 -100 Q98 -102 122 -66 Q86 -24 0 -22 Q-86 -24 -122 -66Z', tom(c, -104, -22, '#b9b4ff', '#6a5fd0', '#2a2468'));
+    dentro(c, casco, () => {
+      traco(c, 'M-118 -60 Q0 -30 118 -60', '#ffd27a', 7);
+      traco(c, 'M-84 -92 L-66 -46 M84 -92 L66 -46 M-40 -88 L-34 -40 M40 -88 L34 -40', '#3a3288', 4);
+      c.fillStyle = 'rgba(255,255,255,.3)'; c.fill(P('M-112 -72 Q-90 -96 -62 -94 Q-84 -86 -96 -66Z'));
+    });
+    for (const [x, y, r] of [[-84, -64, 14], [0, -48, 17], [84, -64, 14]]) {
+      oval(c, x, y, r + 5, r + 4, '#ffcf5a', 4);
+      brilhar(c, '#4df0ff', 10, () => oval(c, x, y, r, r - 1, '#5ff6ff', 0)); oval(c, x - 4, y - 4, r * 0.35, r * 0.3, '#fff');
+    }
+    c.restore();
+  }
+
+  // figura: desenho, meia largura, altura, cor do contorno, largura no quadro (fração)
+  const CHEFES = [
+    { f: capitao, l: 128, a: 262, neon: '#9dff8a' },
+    { f: (c, o) => fera(c, LUA, o), l: 138, a: 212, neon: '#a9d8ff' },
+    { f: condessa, l: 132, a: 270, neon: '#ff7fae' },
+    { f: nave, l: 130, a: 200, neon: '#7df4ff' },
+    { f: (c, o) => fera(c, MATRIARCA, o), l: 138, a: 212, neon: '#ffb25c' },
+    { f: (c, o) => fera(c, ECLIPSE, o), l: 142, a: 222, neon: '#ff9a4d' },
+  ];
+  const FIGURAS = {
+    zumbi: { f: zumbi, l: 72, a: 206, neon: '#8dffc0' },
+    lobo: { f: (c, o) => fera(c, LOBO, o), l: 138, a: 200, neon: '#7fe6ff' },
+    elite: { f: (c, o) => fera(c, ELITE, o), l: 138, a: 200, neon: '#ff7a86' },
+    vampiro: { f: vampiro, l: 112, a: 206, neon: '#ff8fce' },
+    alien: { f: alien, l: 80, a: 178, neon: '#c9a8ff' },
+    felino: { f: (c, o) => fera(c, FELINO, o), l: 126, a: 214, neon: '#ffc27a' },
+  };
+  CHEFES.forEach((x, i) => { FIGURAS['chefe' + i] = x; });
+
+  const novoCanvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = Math.ceil(w); cv.height = Math.ceil(h); return cv; };
+  const MARGEM = 16, BAIXO = 32;   // embaixo sobra mais: garra passa da linha do pé
+  function assar(fig, op, escala) {
+    const w = (fig.l + MARGEM) * 2 * escala, h = (fig.a + MARGEM + BAIXO) * escala;
+    const arte = novoCanvas(w, h), sil = novoCanvas(w, h), fim = novoCanvas(w, h);
+    const c = arte.getContext('2d');
+    c.scale(escala, escala); c.translate(fig.l + MARGEM, fig.a + MARGEM);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    fig.f(c, op);
+    const s = sil.getContext('2d');
+    s.drawImage(arte, 0, 0);
+    s.globalCompositeOperation = 'source-in'; s.fillStyle = fig.neon; s.fillRect(0, 0, w, h);
+    const o = fim.getContext('2d'), r = 4.2 * escala;
+    o.shadowColor = fig.neon; o.shadowBlur = 9 * escala;
+    o.drawImage(sil, 0, 0);
+    o.shadowBlur = 0; o.shadowColor = 'transparent';
+    for (let i = 0; i < 16; i++) o.drawImage(sil, Math.cos(i / 16 * TAU) * r, Math.sin(i / 16 * TAU) * r);
+    o.drawImage(arte, 0, 0);
+    return fim;
+  }
+
+  // ── cenário ───────────────────────────────────────
+  // Cada distrito é pintado uma vez num canvas e só muda quando a noite muda.
+  // Sorteio com semente: o mesmo distrito sai sempre igual.
+  const TEMAS = [
+    { chao: ['#0b2a4a', '#0a1c3a', '#081128'], via: ['#4a5fae', '#2c3a7c'], borda: '#7fd8ff', luz: '#ffc765', ceu: ['#1a1550', '#5a3a8c', '#e07a8a'] },
+    { chao: ['#0c3438', '#0a2430', '#071524'], via: ['#4a6f8a', '#294660'], borda: '#8dffc0', luz: '#c8ff7a', ceu: ['#0f1f48', '#245a78', '#7fd0c0'] },
+    { chao: ['#2a1f4c', '#1c1438', '#100b24'], via: ['#6a5a9c', '#3e3268'], borda: '#ff9ad0', luz: '#ffb35c', ceu: ['#220f42', '#6a2a6a', '#e0708a'] },
+    { chao: ['#152a5c', '#101c44', '#0a102c'], via: ['#5668c0', '#303c84'], borda: '#a6b4ff', luz: '#7df4ff', ceu: ['#0c0f38', '#2a2f8a', '#8a7af0'] },
+    { chao: ['#123c30', '#0d2a2a', '#081a20'], via: ['#4f7f7a', '#2c5054'], borda: '#a8f59a', luz: '#ff9ac6', ceu: ['#0c2a40', '#1f6a62', '#c0e07a'] },
+    { chao: ['#2c1230', '#1c0c26', '#0e0616'], via: ['#5f3f6c', '#372244'], borda: '#ff9a5c', luz: '#ff7a3d', ceu: ['#150828', '#5a1a3c', '#ff8a3d'] },
+  ];
+  function semente(n) { let a = n * 7919 + 17; return () => (a = (a * 1103515245 + 12345) % 2147483648) / 2147483648; }
+
+  function pistaPath(p, larg) {
+    const esq = [], dir = [];
+    for (let i = 0; i <= 40; i++) {
+      const y = 0.142 + i / 40 * 0.558, x = pistaX(p, y) * W, l = larg * (0.8 + i / 40 * 0.24);
+      esq.push([x - l, y * H]); dir.unshift([x + l, y * H]);
+    }
+    const c = new Path2D();
+    esq.concat(dir).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+    c.closePath();
+    return c;
+  }
+
+  // enfeites: base no chão em (0, 0)
+  const ENFEITES = {
+    barco(c, t) {
+      forma(c, 'M-34 -14 L34 -14 Q26 6 0 6 Q-26 6 -34 -14Z', tom(c, -14, 6, '#c0705a', '#5a2a44'), 4);
+      traco(c, 'M-30 -8 L30 -8', '#ffd27a', 3); membro(c, 'M0 -14 L0 -76', '#8a5a5c', 3);
+      forma(c, 'M4 -74 L4 -22 L30 -22 Q28 -52 4 -74Z', tom(c, -74, -22, '#e8e4ff', '#8f86d0'), 3.5); forma(c, 'M-4 -64 L-4 -22 L-24 -22Z', '#6a62b0', 3.5);
+      brilhar(c, t.luz, 8, () => oval(c, -27, -22, 4, 5, t.luz));
+    },
+    poste(c, t) {
+      membro(c, 'M0 0 L0 -58', '#4c4a8c', 5); forma(c, 'M-9 -58 L9 -58 L7 -78 L-7 -78Z', '#1a1a44', 3.5);
+      brilhar(c, t.luz, 16, () => forma(c, 'M-5.5 -60 L5.5 -60 L4.5 -75 L-4.5 -75Z', t.luz, 0)); forma(c, 'M-11 -78 L11 -78 L0 -90Z', '#6a62b0', 3.5);
+    },
+    caixas(c, t) {
+      for (const [x, y, k] of [[-14, 0, 24], [12, 2, 22], [-1, -22, 22]]) { forma(c, `M${x - k / 2} ${y} h${k} v${-k} h${-k}Z`, tom(c, y - k, y, '#b57a5c', '#5c3248'), 3.5); traco(c, `M${x - k / 2 + 3} ${y - 3} L${x + k / 2 - 3} ${y - k + 3}`, '#3a1f3c', 3); }
+    },
+    pinheiro(c, t) {
+      membro(c, 'M0 0 L0 -20', '#4a3350', 7);
+      for (const [y, l] of [[-12, 30], [-38, 24], [-62, 17]]) forma(c, `M${-l} ${y} Q${-l / 2} ${y - 7} 0 ${y - 3} Q${l / 2} ${y - 7} ${l} ${y} L0 ${y - 44}Z`, tom(c, y - 44, y, '#4fb89a', '#14495a'), 4);
+      traco(c, 'M-13 -70 L0 -103 M-17 -47 L-6 -68', '#a8ffd8', 2.5);
+    },
+    cogu(c, t) { cogumelo(c, -9, 0, 0.75); cogumelo(c, 12, 2, 0.5); },
+    lapide(c, t) {
+      forma(c, 'M-17 0 L-17 -30 Q-17 -48 0 -48 Q17 -48 17 -30 L17 0Z', tom(c, -48, 0, '#a99cd8', '#463a70'), 4);
+      traco(c, 'M0 -39 L0 -18 M-7 -32 L7 -32', '#2a2050', 4); oval(c, 0, 1, 24, 5, '#241a40');
+    },
+    vela(c, t) {
+      for (const [x, h] of [[-10, 18], [0, 30], [11, 14]]) { forma(c, `M${x - 4} 0 L${x - 4} ${-h} L${x + 4} ${-h} L${x + 4} 0Z`, '#f2e6ff', 3); brilhar(c, t.luz, 12, () => forma(c, `M${x} ${-h - 15} Q${x + 6} ${-h - 4} ${x} ${-h - 2} Q${x - 6} ${-h - 4} ${x} ${-h - 15}Z`, '#ffcf6a', 0)); }
+    },
+    torreSino(c, t) {
+      forma(c, 'M-20 0 L-18 -74 L18 -74 L20 0Z', tom(c, -74, 0, '#8a78c0', '#33285c'), 4); forma(c, 'M-24 -74 L24 -74 L0 -122Z', '#4a3a86', 4);
+      forma(c, 'M-10 -40 L-10 -56 Q0 -72 10 -56 L10 -40Z', '#1a1236', 3); brilhar(c, t.luz, 9, () => forma(c, 'M-7 -43 Q-6 -57 0 -57 Q6 -57 7 -43Z', '#ffc95c', 0));
+      traco(c, 'M0 -122 L0 -134 M-5 -129 L5 -129', '#ffd27a', 3);
+    },
+    cristal(c, t) {
+      brilhar(c, t.luz, 12, () => { forma(c, 'M-8 0 L-14 -34 L-4 -58 L6 -34 L4 0Z', tom(c, -58, 0, '#d8fbff', '#4a86e8'), 3.5); });
+      forma(c, 'M4 2 L6 -20 L16 -36 L22 -16 L16 2Z', tom(c, -36, 0, '#c4b4ff', '#5a48c0'), 3.5); traco(c, 'M-4 -54 L-5 -6', 'rgba(255,255,255,.8)', 2.5);
+    },
+    cupula(c, t) {
+      forma(c, 'M-28 0 L-28 -22 L28 -22 L28 0Z', tom(c, -22, 0, '#7a7ae0', '#2c2c74'), 4); forma(c, 'M-28 -22 Q-26 -56 0 -56 Q26 -56 28 -22Z', tom(c, -56, -22, '#dcd8ff', '#6a68c8'), 4);
+      membro(c, 'M2 -40 L30 -66', '#a6b4ff', 9); brilhar(c, t.luz, 12, () => oval(c, 32, -68, 7, 5, t.luz, 0, TINTA, 0.8));
+    },
+    antena(c, t) { membro(c, 'M0 0 L0 -40', '#5a5ab0', 5); forma(c, 'M-24 -58 Q-6 -28 22 -40Z', tom(c, -58, -30, '#dcd8ff', '#6a68c8'), 4); membro(c, 'M-1 -46 L8 -64', '#8a8ae0', 2); brilhar(c, t.luz, 10, () => oval(c, 9, -66, 4, 4, t.luz)); },
+    planta(c, t) {
+      for (const [a, k] of [[-1.1, 0.85], [1.1, 0.85], [-0.55, 1.05], [0.55, 1.05], [0, 1.2]]) { c.save(); c.rotate(a); c.scale(k, k); forma(c, 'M0 0 Q-15 -26 0 -56 Q15 -26 0 0Z', tom(c, -56, 0, '#a8ff8a', '#1f7a58'), 3.5); traco(c, 'M0 -6 L0 -46', '#1f6a4c', 2.5); c.restore(); }
+    },
+    florao(c, t) { membro(c, 'M0 0 Q8 -20 0 -40', '#3fae4e', 5); forma(c, 'M2 -14 Q22 -30 28 -14 Q14 -4 2 -14Z', '#74e06a', 3); flor(c, 0, -52, 0.62); },
+    estufa(c, t) {
+      const v = P('M-32 0 L-32 -34 Q-28 -66 0 -68 Q28 -66 32 -34 L32 0Z');
+      c.save(); c.globalAlpha = 0.8; forma(c, v, tom(c, -68, 0, '#c8fff0', '#2a8a7a'), 4); c.restore();
+      traco(c, 'M-11 0 L-11 -64 M11 0 L11 -64 M-32 -32 L32 -32', '#0e3c40', 3); traco(c, v, '#d8fff4', 2);
+    },
+    brasa(c, t) {
+      forma(c, 'M-24 4 L-18 -26 L-8 -12 L0 -56 L10 -18 L18 -34 L26 4Z', tom(c, -56, 4, '#6a4a86', '#1c0e2c'), 4);
+      brilhar(c, t.luz, 9, () => traco(c, 'M0 -46 L-3 -26 L4 -14 L-1 2 M-16 -16 L-13 -4 M17 -24 L15 -8', '#ff9a3d', 3));
+    },
+    pilar(c, t) {
+      forma(c, 'M-13 0 L-11 -60 L-2 -54 L5 -66 L12 -56 L13 0Z', tom(c, -66, 0, '#8a6aa0', '#2c1a3c'), 4); traco(c, 'M-5 -6 L-4 -46 M5 -6 L5 -48', '#2c1a3c', 3);
+      brilhar(c, t.luz, 14, () => forma(c, 'M0 -92 Q13 -74 5 -62 Q-5 -58 -8 -68 Q-9 -78 0 -92Z', tom(c, -92, -58, '#ffe08a', '#ff6a2e'), 0));
+    },
+  };
+  // [enfeite, x, y, escala] em fração do quadro. Só nas margens e nos vãos entre as pistas.
+  const LUGARES = [
+    [['barco', 0.365, 0.235, 0.9], ['barco', 0.65, 0.3, 0.8], ['barco', 0.052, 0.47, 0.8], ['poste', 0.045, 0.3, 1], ['poste', 0.955, 0.34, 1], ['poste', 0.375, 0.37, 0.9], ['poste', 0.635, 0.43, 0.8], ['caixas', 0.075, 0.685, 1.15], ['caixas', 0.925, 0.7, 1.15], ['barco', 0.94, 0.55, 0.85], ['poste', 0.1, 0.6, 1], ['poste', 0.9, 0.615, 1]],
+    [['pinheiro', 0.36, 0.25, 0.85], ['pinheiro', 0.65, 0.27, 0.9], ['cogu', 0.355, 0.34, 1], ['pinheiro', 0.035, 0.33, 1], ['pinheiro', 0.965, 0.36, 1.05], ['cogu', 0.06, 0.42, 1.1], ['pinheiro', 0.06, 0.56, 1.15], ['pinheiro', 0.95, 0.59, 1.2], ['cogu', 0.915, 0.47, 1.1], ['cogu', 0.14, 0.62, 1.2], ['pinheiro', 0.05, 0.71, 1.2], ['pinheiro', 0.955, 0.73, 1.1], ['cogu', 0.64, 0.41, 0.9], ['cogu', 0.86, 0.655, 1.1]],
+    [['torreSino', 0.362, 0.27, 0.85], ['lapide', 0.65, 0.25, 0.8], ['vela', 0.645, 0.34, 0.9], ['lapide', 0.045, 0.3, 0.9], ['lapide', 0.95, 0.38, 1], ['vela', 0.365, 0.37, 0.8], ['lapide', 0.07, 0.52, 1.1], ['vela', 0.055, 0.42, 1], ['torreSino', 0.94, 0.6, 1.05], ['vela', 0.93, 0.47, 1.1], ['lapide', 0.115, 0.63, 1.1], ['vela', 0.06, 0.7, 1.3], ['lapide', 0.93, 0.71, 1.15]],
+    [['cristal', 0.36, 0.25, 0.85], ['cupula', 0.65, 0.28, 0.8], ['cristal', 0.37, 0.37, 0.7], ['cristal', 0.04, 0.32, 1], ['antena', 0.955, 0.36, 0.9], ['cristal', 0.64, 0.41, 0.7], ['cupula', 0.075, 0.5, 0.95], ['cristal', 0.94, 0.5, 1], ['antena', 0.09, 0.62, 1.1], ['cupula', 0.925, 0.63, 1], ['cristal', 0.06, 0.71, 1.15], ['cristal', 0.94, 0.72, 1.1]],
+    [['planta', 0.36, 0.25, 0.8], ['florao', 0.65, 0.28, 0.85], ['planta', 0.645, 0.4, 0.7], ['planta', 0.035, 0.32, 1], ['florao', 0.375, 0.38, 0.75], ['florao', 0.95, 0.38, 1], ['estufa', 0.075, 0.51, 1], ['planta', 0.945, 0.51, 1], ['florao', 0.1, 0.63, 1.1], ['estufa', 0.93, 0.64, 1.05], ['planta', 0.05, 0.72, 1.2], ['planta', 0.94, 0.73, 1.1]],
+    [['brasa', 0.36, 0.26, 0.85], ['pilar', 0.65, 0.29, 0.85], ['brasa', 0.64, 0.4, 0.7], ['pilar', 0.045, 0.34, 0.9], ['brasa', 0.955, 0.36, 1], ['pilar', 0.375, 0.39, 0.7], ['brasa', 0.06, 0.5, 1.15], ['pilar', 0.94, 0.53, 1.05], ['brasa', 0.11, 0.625, 1], ['brasa', 0.925, 0.65, 1.15], ['pilar', 0.06, 0.725, 1.15], ['pilar', 0.945, 0.74, 1.05]],
+  ];
+
+  function pintarCenario(d, escala) {
+    const t = TEMAS[d], cv = novoCanvas(W * escala, H * escala), c = cv.getContext('2d'), r = semente(d + 3);
+    c.scale(escala, escala); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = tom(c, 0, H, ...t.chao); c.fillRect(0, 0, W, H);
+    // chão: ondas na água, tufos na mata, lascas na pedra, fendas acesas no eclipse
+    for (let i = 0; i < 150; i++) {
+      const x = r() * W, y = H * (0.15 + r() * 0.85), l = 8 + r() * 22;
+      c.globalAlpha = 0.12 + r() * 0.25;
+      if (d === 0) traco(c, `M${x} ${y} q${l / 4} -4 ${l / 2} 0 t${l / 2} 0`, i % 5 ? t.borda : t.luz, 2);
+      else if (d === 1 || d === 4) traco(c, `M${x} ${y} l-4 -9 M${x + 3} ${y} l1 -12 M${x + 6} ${y} l5 -8`, i % 7 ? t.borda : t.luz, 2);
+      else if (d === 5) traco(c, `M${x} ${y} l${l / 2} ${5 - r() * 10} l${l / 3} ${8 - r() * 16}`, i % 3 ? '#000' : t.luz, 2.5);
+      else traco(c, `M${x} ${y} l${l / 2} -3 l${l / 3} 4`, t.borda, 1.8);
+    }
+    c.globalAlpha = 1;
+    // céu e silhueta do distrito
+    const hz = 0.135 * H;
+    c.fillStyle = tom(c, 0, hz, ...t.ceu); c.fillRect(0, 0, W, hz);
+    for (let i = 0; i < 40; i++) { c.globalAlpha = 0.3 + r() * 0.6; oval(c, r() * W, r() * hz * 0.7, 1 + r(), 1 + r(), '#fff'); }
+    c.globalAlpha = 1;
+    if (d === 5) brilhar(c, '#ffb03d', 26, () => oval(c, W * 0.5, hz * 0.52, 34, 34, '#0a0514', 5, '#ffd98a'));
+    else if (d === 3) { brilhar(c, '#c9a8ff', 16, () => oval(c, W * 0.74, hz * 0.55, 24, 24, tom(c, hz * 0.3, hz * 0.8, '#ffd0f0', '#8a5ae0'))); traco(c, `M${W * 0.74 - 40} ${hz * 0.62} Q${W * 0.74} ${hz * 0.8} ${W * 0.74 + 40} ${hz * 0.42}`, '#ffe9b0', 3.5); }
+    else brilhar(c, '#fff0c4', 20, () => { oval(c, W * 0.72, hz * 0.5, 23, 23, '#fff6da'); oval(c, W * 0.72 - 7, hz * 0.47, 5, 4, '#e0cfae'); oval(c, W * 0.72 + 6, hz * 0.6, 4, 3, '#e0cfae'); });
+    for (const [cor, alt, passo] of [[t.ceu[1], 0.5, 34], [t.chao[2], 0.34, 26]]) {
+      let sil = `M-5 ${hz + 4}`;
+      for (let x = -5; x < W + passo; x += passo) {
+        const h = hz * alt * (0.55 + r() * 0.8), m = x + passo / 2;
+        sil += d === 1 || d === 4 ? `L${x} ${hz - h * 0.3} L${m} ${hz - h} L${x + passo} ${hz - h * 0.3}`
+          : d === 3 ? `L${x} ${hz - h * 0.4} Q${m} ${hz - h * 1.3} ${x + passo} ${hz - h * 0.4}`
+          : d === 5 ? `L${x + 4} ${hz - h * 0.2} L${m} ${hz - h * 1.2} L${x + passo - 6} ${hz - h * 0.4}`
+          : `L${x} ${hz - h * 0.7} L${m} ${hz - h * (d === 2 ? 1.35 : 1)} L${x + passo} ${hz - h * 0.7}`;
+      }
+      c.fillStyle = cor; c.fill(P(sil + `L${W + 5} ${hz + 4}Z`));
+    }
+    for (let i = 0; i < 26; i++) { c.globalAlpha = 0.5 + r() * 0.5; c.fillStyle = t.luz; c.fillRect(r() * W, hz - 4 - r() * hz * 0.16, 3, 4); }
+    c.globalAlpha = 1;
+    c.fillStyle = tom(c, hz - 6, hz + 26, 'rgba(255,255,255,0)', t.borda + '55', 'rgba(255,255,255,0)'); c.fillRect(0, hz - 6, W, 32);
+
+    // praça e pistas: sombra, borda acesa, miolo, calçamento
+    const praca = new Path2D(); praca.ellipse(W / 2, H * 0.79, W * 0.41, H * 0.098, 0, 0, TAU);
+    const vias = [0, 2, 1].map(p => pistaPath(p, 50));
+    const todas = [...vias, praca];
+    c.save(); c.translate(0, 12); for (const p of todas) { traco(c, p, 'rgba(3,5,16,.75)', 18); } c.restore();
+    for (const p of todas) traco(c, p, TINTA, 17);
+    brilhar(c, t.borda, 10, () => { for (const p of todas) traco(c, p, t.borda, 7); });
+    for (const p of todas) { c.fillStyle = tom(c, H * 0.1, H * 0.9, t.via[1], t.via[0], t.via[1]); c.fill(p); }
+    const uniao = new Path2D(); for (const p of todas) uniao.addPath(p);
+    dentro(c, uniao, () => {
+      for (let y = H * 0.1, i = 0; y < H * 0.9; y += 17, i++) for (let x = (i % 2) * -16; x < W; x += 32) {
+        const dx = r() * 3, h = 13, l = 27;
+        c.globalAlpha = 0.1 + r() * 0.2; c.fillStyle = r() < 0.5 ? '#fff' : '#050818';
+        c.beginPath(); c.roundRect(x + dx, y, l, h, 5); c.fill();
+        c.globalAlpha = 0.35; c.lineWidth = 2; c.strokeStyle = '#0a1030'; c.stroke();
+      }
+      c.globalAlpha = 1;
+      c.fillStyle = tom(c, H * 0.1, H * 0.24, t.chao[1], 'rgba(0,0,0,0)'); c.fillRect(0, H * 0.1, W, H * 0.15);
+    });
+    // portais: é daqui que a horda sai
+    for (const p of [0, 1, 2]) {
+      c.save(); c.translate(pistaX(p, 0.15) * W, H * 0.152);
+      const arco = P('M-46 0 L-46 -34 Q-44 -76 0 -78 Q44 -76 46 -34 L46 0Z');
+      traco(c, arco, TINTA, 17); brilhar(c, t.borda, 14, () => traco(c, arco, t.borda, 8));
+      c.fillStyle = tom(c, -78, 2, '#05060f', t.via[1] + 'ee'); c.fill(arco);
+      dentro(c, arco, () => { c.globalAlpha = 0.5; for (const k of [0.8, 0.58, 0.36]) oval(c, 0, -30, 46 * k, 44 * k, null, 3, t.borda); });
+      traco(c, 'M-46 1 L46 1', t.via[1], 5);
+      c.restore();
+    }
+    // anel da praça, onde o farol assenta
+    c.save(); c.translate(W / 2, H * 0.805); c.scale(1, H * 0.098 / (W * 0.41));
+    c.globalAlpha = 0.55; oval(c, 0, 0, W * 0.3, W * 0.3, null, 4, t.borda); c.setLineDash([16, 12]); oval(c, 0, 0, W * 0.25, W * 0.25, null, 6, t.borda); c.restore();
+    c.globalAlpha = 1;
+    for (const [nome, x, y, k] of LUGARES[d]) {
+      c.save(); c.translate(x * W, y * H); c.scale(k, k);
+      oval(c, 0, 3, 30, 7, 'rgba(3,5,16,.45)');
+      ENFEITES[nome](c, t);
+      c.restore();
+    }
+    c.fillStyle = tom(c, H * 0.86, H, 'rgba(8,13,28,0)', 'rgba(8,13,28,.92)'); c.fillRect(0, H * 0.86, W, H * 0.14);
+    return cv;
+  }
+
+  // Facho: pintado linha a linha uma vez, depois só gira e estica.
+  function pintarFacho() {
+    const cv = novoCanvas(256, 512), c = cv.getContext('2d');
+    for (let y = 0; y < 512; y++) {
+      const t = 1 - y / 512, r = 9 + 112 * t, g = c.createLinearGradient(128 - r, 0, 128 + r, 0);
+      for (const [p, a, cor] of [[0, 0, '255,176,60'], [0.18, 0.12, '255,176,60'], [0.38, 0.42, '255,200,90'], [0.5, 0.85, '255,240,180'], [0.62, 0.42, '255,200,90'], [0.82, 0.12, '255,176,60'], [1, 0, '255,176,60']]) g.addColorStop(p, `rgba(${cor},${a * (1 - t ** 5) * (1 - 0.25 * t)})`);
+      c.fillStyle = g; c.fillRect(0, y, 256, 1.5);
+    }
+    return cv;
+  }
+
+  // Farol sobre esteiras. andar 0..2: cada peça grátis levanta mais um piso.
+  // O canhão é desenhado à parte porque gira pro alvo.
+  const LAMPADA = [-150, -196, -240];                      // altura da luz por andar
+  function farol(c, { andar = 0 }) {
+    const y = LAMPADA[andar], ouro = ['#ffe9a8', '#e8a040'];
+    lados(c, () => {                                       // esteiras
+      forma(c, 'M16 -44 L78 -44 Q98 -40 98 -20 Q98 2 78 4 L26 4 Q12 2 10 -20Z', tom(c, -44, 4, '#7a70d8', '#28235c'));
+      for (const x of [32, 56, 80]) { oval(c, x, -17, 11, 11, '#1c1a48', 4); oval(c, x, -17, 4.5, 4.5, ouro[0]); }
+      traco(c, 'M22 -38 L80 -38', '#c4bcff', 3.5);
+      for (let i = 0; i < 6; i++) forma(c, `M${20 + i * 12.5} 1 h8 v7 h-8Z`, '#4a4298', 2.5);
+    });
+    forma(c, 'M-60 -56 L60 -56 L66 -34 L-66 -34Z', tom(c, -56, -34, ...ouro));
+    for (const x of [-46, -23, 0, 23, 46]) oval(c, x, -45, 3.4, 3.4, '#8a4a2a');
+    // corpo listrado: cada andar soma uma faixa
+    const topo = y + 26, larg = k => 46 - 18 * ((-56 - k) / 190);
+    const corpo = forma(c, `M${-larg(-56)} -56 L${-larg(topo)} ${topo} L${larg(topo)} ${topo} L${larg(-56)} -56Z`, tom(c, topo, -56, '#fdf6ff', '#cfc4f5'));
+    dentro(c, corpo, () => {
+      for (let k = -56, i = 0; k > topo; k -= 24, i++) if (i % 2 === 0) { c.fillStyle = '#ff6f91'; c.fill(P(`M-60 ${k} Q0 ${k + 10} 60 ${k} L60 ${k - 24} Q0 ${k - 14} -60 ${k - 24}Z`)); }
+      c.fillStyle = 'rgba(40,20,90,.3)'; c.fillRect(12, topo, 60, 300); c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(-32, topo, 7, 300);
+    });
+    traco(c, corpo, TINTA, 5);
+    forma(c, 'M-15 -56 L-15 -76 Q0 -96 15 -76 L15 -56Z', '#3a2060', 4.5);
+    brilhar(c, '#ffc84d', 9, () => forma(c, 'M-10 -57 L-10 -75 Q0 -88 10 -75 L10 -57Z', '#ffd45c', 0));
+    traco(c, 'M0 -84 L0 -58', '#3a2060', 3);
+    if (andar >= 1) { forma(c, 'M-50 -112 L50 -112 L44 -98 L-44 -98Z', tom(c, -112, -98, ...ouro)); brilhar(c, '#7df4ff', 8, () => oval(c, 0, -128, 8, 9, '#8ff6ff', 4)); }
+    if (andar >= 2) {
+      lados(c, () => { forma(c, 'M36 -158 Q74 -166 78 -204 Q88 -160 42 -144Z', tom(c, -204, -144, ...ouro)); });
+      forma(c, 'M-44 -158 L44 -158 L38 -144 L-38 -144Z', tom(c, -158, -144, ...ouro)); brilhar(c, '#ff9ad0', 8, () => oval(c, 0, -174, 7, 8, '#ffb0e0', 4));
+    }
+    // lanterna
+    forma(c, `M-42 ${y + 32} L42 ${y + 32} L36 ${y + 18} L-36 ${y + 18}Z`, tom(c, y + 18, y + 32, ...ouro));
+    brilhar(c, '#ffc84d', 20, () => forma(c, `M-27 ${y + 19} L-27 ${y - 16} L27 ${y - 16} L27 ${y + 19}Z`, tom(c, y - 16, y + 19, '#fffbe0', '#ffc93d')));
+    traco(c, `M-10 ${y + 18} L-10 ${y - 15} M10 ${y + 18} L10 ${y - 15}`, '#8a5a2a', 3.5);
+    forma(c, `M-38 ${y - 14} L38 ${y - 14} Q30 ${y - 38} 0 ${y - 48} Q-30 ${y - 38} -38 ${y - 14}Z`, tom(c, y - 48, y - 14, '#a79cff', '#4a3fb0'));
+    traco(c, `M-22 ${y - 24} Q-12 ${y - 38} 0 ${y - 41}`, '#e4deff', 4);
+    membro(c, `M0 ${y - 48} L0 ${y - 60}`, ouro[0], 4); oval(c, 0, y - 64, 6, 6, ouro[0], 4);
+  }
+  function mina(c) {
+    oval(c, 0, 0, 58, 32, '#1c1a48', 6); oval(c, 0, -5, 50, 27, tom(c, -32, 22, '#8a80e8', '#3a3488'), 5);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; forma(c, `M${Math.cos(a - 0.17) * 48} ${Math.sin(a - 0.17) * 26 - 5} L${Math.cos(a) * 66} ${Math.sin(a) * 36 - 8} L${Math.cos(a + 0.17) * 48} ${Math.sin(a + 0.17) * 26 - 5}Z`, '#ffd98a', 4); }
+    brilhar(c, '#ffb03d', 12, () => oval(c, 0, -9, 26, 14, '#ffcf5a', 5)); oval(c, -7, -13, 8, 4, '#fff6d0');
+    traco(c, 'M0 -18 L0 -8 M0 -4 L0 -3', '#8a3a1a', 5);
+  }
+  FIGURAS.mina = { f: mina, l: 72, a: 50, neon: '#ffd27a' };
+  FIGURAS.farol = { f: farol, l: 104, a: 318, neon: '#ffd98a' };
+
+  // ── progresso salvo ───────────────────────────────
+  const SAVE_KEY = 'neon-fangspire-save';
+  function carregar() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { s = null; }   // JSON corrompido não pode travar o jogo
+    const p = perfilNovo();
+    if (!s || typeof s !== 'object') return p;
+    const inteiro = (v, max) => clamp(Math.floor(+v || 0), 0, max);
+    p.feitas = inteiro(s.feitas, NOITES);
+    p.xp = inteiro(s.xp, XP_MAX);
+    p.moedas = inteiro(s.moedas, 1e9);
+    if (Array.isArray(s.oficina)) p.oficina = p.oficina.map((_, i) => inteiro(s.oficina[i], PRECOS.length));
+    if (Array.isArray(s.derrotas)) p.derrotas = p.derrotas.map((_, i) => inteiro(s.derrotas[i], 3));
+    return p;
+  }
+  let perfil = carregar(), pb = Neon.best.get('fangspire');
+  const gravar = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(perfil)); } catch (e) { /* sem armazenamento o jogo segue */ } };
+
+  // ── estado ────────────────────────────────────────
+  // menu · mapa · jogando · peca · pausado · apagando · fim
+  let state = 'menu', s = null, acc = 0, fimT = 0, relogio = 0, ultimo = performance.now(), abriu = 0;
+  let shake = 0, flash = { t: 0, cor: '#fff' }, recuo = 0, anguloLuz = [0, 0], miraCanhao = 0, pulsoT = 0, pulsoPista = 1, cadeias = [];
+  let tiros = [], mortos = [], golpes = new Map(), textos = [], moedaT = 0;
+  const particles = new Neon.Particles();
+  const els = {};
+  for (const id of ['stage', 'comandos', 'painel', 'painelTitulo', 'painelSub', 'painelCorpo', 'oficina', 'painelBtn', 'secBtn', 'startBtn', 'overlay',
+    'noite', 'best', 'nivel', 'moedas', 'finalStats', 'fsVida', 'fsAbates', 'fsMoedas', 'pulso', 'barreira']) els[id] = Neon.$(id);
+  const mirasBtn = [...els.comandos.querySelectorAll('[data-pista]')];
+  const imersivo = on => document.body.classList.toggle('imersivo', on);
+  function shakeAt(k) { if (!Neon.motion.reduced) shake = Math.max(shake, k); }
+  function flashAt(cor, t) { if (!Neon.motion.reduced) flash = { t, cor }; }
+  // o mesmo som não repete antes de `vao` segundos: uma mina mata sete de uma vez
+  const ultimoSom = {};
+  function som(nome, vao = 0.06, ...a) {
+    if (state === 'menu' || relogio - (ultimoSom[nome] ?? -9) < vao) return;
+    ultimoSom[nome] = relogio;
+    const f = Neon.audio.sfx[nome];
+    if (f) f(...a);
+  }
+  const noiteAtual = () => Math.min(NOITES, perfil.feitas + 1);
+
+  function pintarPlacar() {
+    els.noite.textContent = noiteAtual();
+    els.best.textContent = pb;
+    els.nivel.textContent = progresso(perfil.xp).nivel;
+    els.moedas.textContent = perfil.moedas;
+  }
+  function limparCena() {
+    tiros = []; mortos = []; cadeias = []; golpes.clear(); textos = []; particles.clear();
+    acc = 0; pulsoT = 0; shake = 0; flash.t = 0; recuo = 0; moedaT = 0;
+  }
+
+  // ── telas ─────────────────────────────────────────
+  const ouvir = (el, fn) => el.addEventListener('click', () => {
+    if (performance.now() - abriu < 350) return;         // quem estava martelando o pulso não escolhe peça sem querer
+    Neon.audio.ensure(); fn();
+  });
+  function botao(classe, html, rotulo, fn) {
+    const b = document.createElement('button');
+    b.className = classe; b.innerHTML = html;
+    if (rotulo) b.setAttribute('aria-label', rotulo);
+    if (fn) ouvir(b, fn); else b.disabled = true;
+    return b;
+  }
+  function montarOficina() {
+    const p = perfil, valores = atributos(p), partida = state === 'peca' ? s : null;
+    els.oficina.innerHTML = '';
+    OFICINA.forEach((o, i) => {
+      const n = p.oficina[i], max = n >= PRECOS.length, preco = PRECOS[n], falta = max ? 0 : Math.max(0, preco - p.moedas);
+      const b = botao('melhoria' + (falta ? ' caro' : ''),
+        `<b>${o.icone} ${o.nome}</b><span class="de">${valores[i]}${max ? '' : ` <i>→ ${valores[i] + o.soma}</i>`}</span><span class="un">${o.unidade}</span>`
+        + `<span class="preco">${max ? 'MÁXIMO' : falta ? `⚙ ${p.moedas}/${preco}` : `⚙ ${preco} · COMPRAR`}</span>`,
+        `${o.nome}, nível ${n} de ${PRECOS.length}, ${valores[i]} ${o.unidade}. ${max ? 'No máximo' : falta ? `Custa ${preco}, faltam ${falta}` : `Comprar por ${preco} engrenagens`}`,
+        () => {
+          if (!comprar(perfil, i, partida)) { Neon.audio.sfx.wrong(); return; }
+          gravar(); Neon.audio.sfx.level();
+          montarOficina(); pintarPainelTopo(); pintarPlacar();
+          els.oficina.children[i].focus({ preventScroll: true });
+        });
+      els.oficina.appendChild(b);
+    });
+  }
+  let subBase = '';
+  function pintarPainelTopo() {
+    const x = progresso(perfil.xp);
+    els.painelSub.innerHTML = `${subBase}<span class="conta"><b>⚙ ${perfil.moedas}</b> · Nv. ${x.nivel} · ${x.resto}/${x.custo} XP</span>`;
+  }
+  function abrirPainel(titulo, sub, btn) {
+    abriu = performance.now();
+    subBase = sub;
+    els.painelTitulo.textContent = titulo;
+    els.painelCorpo.innerHTML = '';
+    els.painelBtn.style.display = btn ? '' : 'none';
+    els.painelBtn.textContent = btn || '';
+    Neon.overlay.hide();
+    pintarPainelTopo(); montarOficina();
+    els.painel.classList.remove('hidden');
+    els.painel.scrollTop = 0;
+    imersivo(true);
+  }
+  const fecharPainel = () => els.painel.classList.add('hidden');
+  const miniaturas = [];
+  function abrirMapa() {
+    state = 'mapa'; s = null; limparCena();
+    Neon.audio.music.stop();
+    abrirPainel('MAPA', perfil.feitas === NOITES ? 'Cidade restaurada. Repita a noite que quiser.' : 'Doze noites, seis distritos. Toque numa noite.', `DEFENDER · NOITE ${noiteAtual()}`);
+    els.painelCorpo.className = 'mapa';
+    DISTRITOS.forEach((d, i) => {
+      const caixa = document.createElement('div');
+      caixa.className = 'distrito' + (perfil.feitas >= i * 2 + 2 ? ' feito' : perfil.feitas < i * 2 ? ' travado' : '');
+      caixa.style.setProperty('--cor', TEMAS[i].borda);
+      miniaturas[i] = miniaturas[i] || pintarCenario(i, 0.5).toDataURL('image/jpeg', 0.8);
+      caixa.style.backgroundImage = `linear-gradient(rgba(8,13,28,.25), rgba(8,13,28,.8)), url(${miniaturas[i]})`;
+      caixa.innerHTML = `<span class="nome">${d.nome}</span>`;
+      const fila = document.createElement('div');
+      for (const n of [i * 2 + 1, i * 2 + 2]) {
+        const aberta = n <= noiteAtual(), feita = n <= perfil.feitas;
+        fila.appendChild(botao('noite' + (feita ? ' feita' : aberta ? ' atual' : ''),
+          `<b>${aberta ? n : '🔒'}</b><small>${feita ? '✓' : temChefe(n) ? '👑' : '☾'}</small>`,
+          `Noite ${n}, ${d.nome}${temChefe(n) ? ', chefe ' + d.chefe : ''}. ${feita ? 'Vencida, repetir' : aberta ? 'Jogar' : 'Bloqueada'}`,
+          aberta ? () => jogar(n) : null));
+      }
+      caixa.appendChild(fila);
+      els.painelCorpo.appendChild(caixa);
+    });
+    pintarPlacar();
+    els.painelBtn.focus({ preventScroll: true });
+  }
+  function abrirPecas() {
+    const revanche = s.fase === 'revanche';
+    state = 'peca';
+    abrirPainel(revanche ? 'REVANCHE' : s.andar < 2 ? `ANDAR ${s.andar + 2}` : 'REFORÇO',
+      revanche ? `Peça extra. Inimigos com +${s.derrotas * 2} de vida e +${s.derrotas} de escudo.` : 'Escolha uma peça grátis. Dura só esta noite.', '');
+    els.painelCorpo.className = 'pecas';
+    ofertas(s).forEach((id, i) => {
+      const p = PECAS[id];
+      els.painelCorpo.appendChild(botao('peca', `<span class="ic">${p.icone}</span><span><b>${p.nome}</b><small>${p.desc}</small></span><kbd>${i + 1}</kbd>`, `${p.nome}: ${p.desc}`, () => {
+        if (!escolher(s, id)) return;
+        Neon.audio.sfx.level();
+        particles.wave(W / 2, H * 0.76, '#ffd27a', 190); particles.burst(W / 2, H * 0.74, '#ffd27a', 18, 220);
+        voltarAoJogo();
+      }));
+    });
+    if (revanche && s.derrotas === 3) {
+      const b = botao('peca ajuda', '<span class="ic">💥</span><span><b>Dano extra +20%</b><small></small></span>', 'Dano extra de 20 por cento', () => { s.bonus = !s.bonus; pinta(); Neon.audio.sfx.click(); });
+      const pinta = () => { b.setAttribute('aria-pressed', String(s.bonus)); b.querySelector('small').textContent = s.bonus ? 'Ligado. Agora escolha a peça.' : 'Três derrotas seguidas. Toque para ligar.'; };
+      pinta(); els.painelCorpo.appendChild(b);
+    }
+    els.painelCorpo.firstChild.focus({ preventScroll: true });
+  }
+  function voltarAoJogo() {
+    fecharPainel(); Neon.overlay.hide();
+    state = 'jogando'; ultimo = performance.now(); acc = 0;
+    if (document.activeElement) document.activeElement.blur();   // espaço é o pulso, não o botão que ficou com foco
+    imersivo(true);
+    Neon.audio.music.start();
+    pintarComandos();
+  }
+  function jogar(n) {
+    limparCena();
+    s = novaNoite(perfil, n);
+    anguloLuz = [0, 0];
+    if (s.fase === 'revanche') abrirPecas(); else voltarAoJogo();
+  }
+  function telaFinal(titulo, texto, btn, sec, cls, extra) {
+    abriu = performance.now();
+    els.overlay.classList.remove('capa');
+    Neon.overlay.show(titulo, texto, btn, cls, extra);
+    els.secBtn.textContent = sec; els.secBtn.style.display = sec ? '' : 'none';
+    els.startBtn.focus({ preventScroll: true });
+  }
+  function pauseGame() {
+    if (state !== 'jogando') return;
+    state = 'pausado';
+    Neon.audio.sfx.pause(); Neon.audio.music.stop();
+    els.finalStats.style.display = 'none';
+    telaFinal('PAUSADO', `Noite ${s.noite}, onda ${s.onda} de ${ONDAS}. Desistir guarda as engrenagens e o XP que você já ganhou.`, 'CONTINUAR', 'DESISTIR');
+  }
+  function acabou() {
+    state = 'apagando'; fimT = 1.3;
+    tiros = [];
+    if (s.fase === 'venceu') {
+      const feitas = perfil.feitas;
+      pb = Neon.best.update('fangspire', feitas);
+      Neon.audio.music.stop(0.6); Neon.audio.sfx.record();
+      for (let i = 0; i < 5; i++) particles.burst(W * (0.2 + i * 0.15), H * (0.3 + (i % 2) * 0.12), ['#ffd27a', '#7df4ff', '#ff9ad0'][i % 3], 14, 240);
+      flashAt('#ffe6a8', 0.5);
+    } else {
+      Neon.audio.music.down(); Neon.audio.sfx.death();
+      particles.burst(W / 2, H * 0.75, '#ff9a4d', 34, 320, 5); particles.wave(W / 2, H * 0.76, '#ff5f6a', 260);
+      shakeAt(18); flashAt('#ff5f6a', 0.4);
+    }
+    gravar(); pintarPlacar();
+  }
+  function mostrarFim() {
+    state = 'fim';
+    const venceu = s.fase === 'venceu', fechou = venceu && s.noite === NOITES, nivel = progresso(perfil.xp).nivel, antes = progresso(perfil.xp - s.xpGanho).nivel;
+    els.fsVida.textContent = `${s.vida}/${s.capacidade}`;
+    els.fsAbates.textContent = s.abatesNoite;
+    els.fsMoedas.textContent = '+' + s.ganho;
+    els.finalStats.style.display = 'grid';
+    const novas = Object.values(PECAS).filter(p => p.nivel > antes && p.nivel <= nivel).map(p => `${p.icone} Peça liberada: ${p.nome}`);
+    if (nivel > antes) novas.unshift(`⬆ Nível ${nivel}: canhão +${2 * (nivel - antes)}`);
+    const d = DISTRITOS[s.distrito];
+    if (venceu) telaFinal(fechou ? 'CIDADE RESTAURADA!' : 'VITÓRIA!',
+      fechou ? 'O farol atravessou as doze noites e a Fera do Eclipse caiu.' : temChefe(s.noite) ? `${d.chefe} caiu. A luz voltou: ${d.nome}.` : `A noite ${s.noite} passou. ${d.chefe} vem na próxima.`,
+      fechou ? 'VER O MAPA' : `NOITE ${s.noite + 1}`, fechou ? 'JOGAR DE NOVO' : 'MAPA E OFICINA', 'record', novas.join('<br>'));
+    else telaFinal('O FAROL CAIU', `Onda ${s.onda} de ${ONDAS}. O que você ganhou fica guardado, e a revanche dá uma peça extra.`, 'REVANCHE', 'MAPA E OFICINA', 'go', novas.join('<br>'));
+  }
+  function principal() {
+    Neon.audio.ensure();
+    if (state === 'menu') { els.overlay.classList.remove('capa'); perfil.feitas || perfil.xp || perfil.derrotas[1] ? abrirMapa() : jogar(1); }
+    else if (state === 'pausado') voltarAoJogo();
+    else if (state === 'fim') { if (s.fase === 'venceu') s.noite === NOITES ? abrirMapa() : jogar(s.noite + 1); else jogar(s.noite); }
+  }
+  ouvir(els.startBtn, principal);
+  ouvir(els.secBtn, () => {
+    if (state === 'fim' && s.fase === 'venceu' && s.noite === NOITES) jogar(NOITES);
+    else abrirMapa();
+  });
+  ouvir(els.painelBtn, () => jogar(noiteAtual()));
+
+  // ── comandos ──────────────────────────────────────
+  function mira(p) {
+    if (state !== 'jogando' || s.fase !== 'jogando') return;
+    if (s.luz !== p) som('tick', 0.04);
+    mirar(s, p); pintarComandos();
+  }
+  function usar(pulso) {
+    if (state !== 'jogando') return;
+    if (!poder(s, pulso)) { som('wrong', 0.4); return; }
+    eventos(); pintarComandos();
+  }
+  // toque responde no pointerdown; o click só vale pra teclado e leitor de tela
+  function apertar(b, fn) {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', e => { if (e.detail === 0) fn(); });
+  }
+  mirasBtn.forEach((b, i) => apertar(b, () => mira(i)));
+  apertar(els.pulso, () => usar(true));
+  apertar(els.barreira, () => usar(false));
+
+  let arrasta = null;
+  function miraNoCampo(e) {
+    const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (y > 0.68) return;
+    let p = 0;
+    for (const q of [1, 2]) if (Math.abs(pistaX(q, y) - x) < Math.abs(pistaX(p, y) - x)) p = q;
+    if (p !== s.luz || !s.agiu) mira(p);
+  }
+  canvas.addEventListener('pointerdown', e => { if (state === 'jogando') { arrasta = e.pointerId; miraNoCampo(e); } });
+  window.addEventListener('pointermove', e => { if (arrasta === e.pointerId && state === 'jogando') miraNoCampo(e); });
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, e => { if (arrasta === e.pointerId) arrasta = null; });
+
+  const TECLA_PISTA = { arrowleft: 0, a: 0, arrowup: 1, w: 1, arrowdown: 1, s: 1, arrowright: 2, d: 2 };
+  function moverFoco(k) {
+    const raiz = Neon.overlay.visible() ? els.overlay : els.painel;
+    const lista = [...raiz.querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent);
+    if (!lista.length) return;
+    const i = lista.indexOf(document.activeElement);
+    lista[i < 0 ? 0 : (i + (k === 'arrowright' || k === 'arrowdown' ? 1 : lista.length - 1)) % lista.length].focus();
+  }
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'p' || k === 'escape') { if (state === 'jogando') pauseGame(); else if (state === 'pausado' && k === 'p') voltarAoJogo(); return; }
+    if (state === 'jogando') {
+      if (k in TECLA_PISTA) { e.preventDefault(); mira(TECLA_PISTA[k]); }
+      else if (k === '1' || k === '2' || k === '3') mira(k - 1);
+      else if (k === ' ') { e.preventDefault(); if (!e.repeat) usar(true); }
+      else if (k === 'b' || k === 'e' || k === 'shift') { if (!e.repeat) usar(false); }
+      return;
+    }
+    if (k.startsWith('arrow')) { e.preventDefault(); moverFoco(k); return; }
+    if (state === 'peca' && (k === '1' || k === '2' || k === '3')) { els.painelCorpo.children[k - 1].click(); return; }
+    if ((k === 'enter' || k === ' ') && !e.target.closest?.('button, a')) { e.preventDefault(); (state === 'mapa' ? els.painelBtn : els.startBtn).click(); }
+  });
+  Neon.onHide(pauseGame);
+
+  let comandosAntes = '';
+  function pintarComandos() {
+    if (!s) return;
+    const seg = Math.ceil(s.recarga * PASSO), chave = `${s.luz}|${s.recarga >> 2}|${state === 'jogando'}`;
+    if (chave === comandosAntes) return;
+    comandosAntes = chave;
+    mirasBtn.forEach((b, i) => { b.classList.toggle('on', s.luz === i); b.setAttribute('aria-pressed', String(s.luz === i)); });
+    for (const b of [els.pulso, els.barreira]) {
+      b.style.setProperty('--carga', `${(1 - s.recarga / RECARGA) * 360}deg`);
+      b.classList.toggle('vazio', seg > 0);
+      b.querySelector('.ic').textContent = seg > 0 ? seg + 's' : b.dataset.ic;
+    }
+  }
+
+  // ── acontecimentos da regra viram som e luz ───────
+  function aviso(x, y, texto, cor, tam = 21) {
+    if (textos.some(t => t.texto === texto && t.t < 0.5)) return;
+    textos.push({ x: x * W, y: y * H - 40, texto, cor, tam, t: 0 });
+  }
+  function desenharTextos(dt) {                            // com contorno: o facho por trás apagaria letra clara
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 7; ctx.strokeStyle = TINTA;
+    for (const t of textos) {
+      t.t += dt;
+      ctx.font = `900 ${t.tam}px Orbitron, sans-serif`;
+      const meia = ctx.measureText(t.texto).width / 2 + 12, x = clamp(t.x, meia, W - meia), y = t.y - Math.min(1, t.t * 3) * 26;
+      ctx.globalAlpha = clamp((1.15 - t.t) * 4, 0, 1);
+      ctx.strokeText(t.texto, x, y); ctx.fillStyle = t.cor; ctx.fillText(t.texto, x, y);
+    }
+    ctx.globalAlpha = 1;
+    textos = textos.filter(t => t.t < 1.15);
+  }
+  function eventos() {
+    for (const v of s.ev) {
+      const x = v.x * W, y = v.y * H;
+      if (v.t === 'tiro') {
+        const lado = v.x > 0.5 ? 1 : v.x < 0.49 ? -1 : (s.total / 10 & 1 ? 1 : -1), b = bocaCanhao(lado);
+        tiros.push({ x: b.x, y: b.y, tx: x, ty: y - 34, t: 0, frio: v.frio, id: v.id });
+        recuo = lado; miraCanhao = Math.atan2(x - b.x, b.y - y); som('lock', 0.12);
+      } else if (v.t === 'cadeia') { cadeias.push({ x, y: y - 34, x2: v.x2 * W, y2: v.y2 * H - 34, t: 0.2 }); golpes.set(v.id, 1); som('zap', 0.25); }
+      else if (v.t === 'escudo') { particles.wave(x, y - 36, '#7df4ff', 80); particles.burst(x, y - 36, '#a8fbff', 10, 170); som('freeze', 0.1); }
+      else if (v.t === 'mina') { particles.wave(x, y, '#ffd27a', 150); particles.wave(x, y, '#ff8a4d', 105); particles.burst(x, y, '#ffb35c', 26, 330, 5); aviso(v.x, v.y, 'MINA!', '#ffd27a', 26); shakeAt(8); som('boom'); }
+      else if (v.t === 'pulso') { pulsoT = 1; pulsoPista = v.pista; flashAt('#ffd98a', 0.22); shakeAt(6); som('sizzle'); som('boost'); }
+      else if (v.t === 'cancelado') { aviso(v.x, v.y - 0.05, 'SALTO CANCELADO!', '#7dffd8', 25); particles.wave(x, y - 30, '#7dffd8', 170); som('goal'); }
+      else if (v.t === 'barreira') { particles.wave(W / 2, H * 0.76, '#7df4ff', 200); som('canto'); }
+      else if (v.t === 'morte') matar(v.e);
+      else if (v.t === 'revelado') { aviso(v.x, v.y, 'REVELADO', '#ffe08a'); particles.burst(x, y - 36, '#e0c0ff', 10, 130); som('open'); }
+      else if (v.t === 'cura') { aviso(v.x, v.y, '+ CURA', '#ff9ad0'); som('acid'); }
+      else if (v.t === 'rastro') { aviso(v.x, v.y, 'TROCOU!', '#ffc27a'); som('chicote'); }
+      else if (v.t === 'sino') { aviso(v.x, v.y, 'SINO!', '#ffe08a', 26); som('note', 0.1, 587); }
+      else if (v.t === 'divisao') { aviso(0.5, 0.36, 'DIVISÃO!', '#9dff8a', 26); som('splash'); }
+      else if (v.t === 'solar') { particles.wave(x, y, '#fff0a8', 130); particles.burst(x, y, '#ffe08a', 20, 260, 4.5); shakeAt(5); som('boom'); }
+      else if (v.t === 'dano') { aviso(0.5, 0.7, `−${v.perda}`, '#ff6b7d', v.perda > 6 ? 38 : 25); particles.burst(W / 2, H * 0.7, '#ff6b7d', v.perda > 6 ? 22 : 7, 230); shakeAt(v.perda > 6 ? 15 : 4); if (v.perda > 6) flashAt('#ff5f6a', 0.3); som(v.perda > 6 ? 'crunch' : 'hit', 0.1, true); }
+      else if (v.t === 'absorvido') { aviso(0.5, 0.68, 'ABSORVIDO', '#7df4ff', 25); particles.wave(W / 2, H * 0.7, '#7df4ff', 160); som('clash', 0.1, 0.8); }
+      else if (v.t === 'moeda') { moedaT = 1; aviso(0.12, 0.885, '+' + v.n, '#ffd27a', 22); som('golden', 0.1); if (state === 'jogando') gravar(); }
+      else if (v.t === 'onda') som('level');
+      else if (v.t === 'chefe') { aviso(0.5, 0.3, DISTRITOS[s.distrito].chefe.toUpperCase() + '!', '#ff9a8a', 28); shakeAt(10); som('rugido', 0.1, 1); }
+    }
+    s.ev.length = 0;
+  }
+  function matar(e) {
+    const f = quadroDe(e, 0), x = posX(e) * W, y = posY(e) * H;
+    mortos.push({ ...f, x, y, t: 0 });
+    particles.burst(x, y - 34, f.fig.neon, e.chefe !== null ? 50 : 9, e.chefe !== null ? 340 : 150, e.chefe !== null ? 5 : 3.5);
+    if (e.chefe !== null) { particles.wave(x, y - 40, f.fig.neon, 260); shakeAt(16); som('burst'); }
+    else som(e.tipo === 'lobo' ? 'burst' : 'whack', 0.09);
+  }
+
+  // ── desenho ───────────────────────────────────────
+  const VIAS = [0, 1, 2].map(p => pistaPath(p, 50)), FACHO = pintarFacho();
+  const LARGURA = { zumbi: 64, lobo: 142, elite: 164, vampiro: 98, alien: 70, felino: 122 };
+  const Q = 8;                                             // quadros por ciclo de animação
+  let escala = 0, cache = new Map(), cena = null, cenaD = -1;
+  function sprite(nome, op, larg, chave) {
+    const id = `${nome}|${chave}`;
+    let v = cache.get(id);
+    if (!v) { const fig = FIGURAS[nome], k = larg / (2 * fig.l); v = { fig, k, cv: assar(fig, op, k * escala) }; cache.set(id, v); }
+    return v;
+  }
+  function por(v, x, y, amp = 1) {
+    const w = v.cv.width / escala * amp, h = v.cv.height / escala * amp;
+    ctx.drawImage(v.cv, x - w / 2, y - (v.fig.a + MARGEM) * v.k * amp, w, h);
+  }
+  function quadroDe(e, k) {
+    const nome = e.chefe !== null ? 'chefe' + e.chefe : e.elite ? 'elite' : e.tipo, bicho = nome === 'lobo' || nome === 'elite' || e.chefe === 1 || e.chefe === 5 || e.chefe === 4;
+    const modo = bicho ? voando(e) ? 'salta' : preparando(e) ? 'arma' : 'anda' : '';
+    const ciclo = modo === 'arma' ? 0 : ((e.idade + k + e.id * 7) / (salta(e) ? 26 : 32)) % 1, q = Math.floor(ciclo * Q);
+    const op = { w: q / Q * TAU, modo: modo || 'anda', aceso: !rotaFixa(e), orbe: e.escudo > 0 };
+    return sprite(nome, op, e.chefe !== null ? 190 : LARGURA[e.tipo === 'lobo' && e.elite ? 'elite' : e.tipo], `${modo}${op.aceso | 0}${op.orbe | 0}${q}`);
+  }
+  const perto = y => 0.84 + clamp((y - 0.18) / 0.5, 0, 1) * 0.24;    // quem chega perto cresce um pouco
+  const yFarol = () => H * 0.848;
+  const kFarol = 160 / 208;
+  const lampada = () => ({ x: W / 2, y: yFarol() + LAMPADA[s.andar] * kFarol });
+  function bocaCanhao(lado) {
+    const px = W / 2 + lado * 58, py = yFarol() - 52;
+    return { px, py, x: px + Math.sin(miraCanhao) * 34, y: py - Math.cos(miraCanhao) * 34 };
+  }
+
+  function anel(x, y, rx, ry, cor, lw, traço) {
+    ctx.save();
+    if (traço) { ctx.setLineDash(traço); ctx.lineDashOffset = -relogio * 60; }
+    Neon.glow(ctx, cor, 16); oval(ctx, x, y, rx, ry, null, lw, cor);
+    ctx.restore();
+  }
+  function desenharLuz(k) {
+    const lamp = lampada(), segunda = segundaPista(s);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    [s.luz, segunda].forEach((p, i) => {
+      if (p < 0) return;
+      const foco = s.inimigos.find(e => pistaAlvo(e) === p && (emissor(e) || e.chefe !== null) && !voando(e));
+      const y = Math.min(0.44, foco ? posY(foco, k) : 0.32), x = pistaX(p, y) * W, d = Math.hypot(x - lamp.x, y * H - lamp.y);
+      anguloLuz[i] += (Math.atan2(x - lamp.x, lamp.y - y * H) - anguloLuz[i]) * 0.28;
+      ctx.globalAlpha = segunda < 0 ? 0.26 : 0.19;
+      ctx.fillStyle = tom(ctx, H * 0.14, H * 0.68, '#ffb84d', '#a86a20', '#3a2408'); ctx.fill(VIAS[p]);
+      ctx.save(); ctx.translate(lamp.x, lamp.y); ctx.rotate(anguloLuz[i]);
+      ctx.globalAlpha = (segunda < 0 ? 0.95 : 0.7) * (0.94 + Math.sin(relogio * 9) * 0.04);
+      ctx.drawImage(FACHO, -120, -d * 1.5, 240, d * 1.5);
+      ctx.restore();
+    });
+    if (pulsoT > 0) {                                      // o pulso sobe a pista
+      const y = H * (0.68 - (1 - pulsoT) * 0.6);
+      ctx.save(); ctx.clip(VIAS[pulsoPista]); ctx.globalAlpha = Math.min(1, pulsoT * 2);
+      ctx.fillStyle = tom(ctx, y - 60, y + 190, 'rgba(255,240,180,0)', '#fff3c0', '#ff9a2e', 'rgba(255,120,30,0)'); ctx.fillRect(0, y - 60, W, 250);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function pegadas(p, cor, alfa) {
+    ctx.save(); ctx.globalAlpha = alfa; ctx.fillStyle = cor; Neon.glow(ctx, cor, 12);
+    for (let i = 0; i < 3; i++) {
+      const x = pistaX(p, 0.48) * W + (i === 1 ? 12 : -12), y = H * (0.47 + i * 0.027);
+      oval(ctx, x, y, 7, 6, cor); for (const d of [-7, 0, 7]) oval(ctx, x + d, y - 9 + Math.abs(d) * 0.3, 2.6, 3.4, cor);
+    }
+    ctx.restore();
+  }
+  function desenharChao(k) {
+    const mx = pistaX(s.mina, 0.43) * W, my = 0.43 * H, pronta = s.minaRecarga === 0;
+    ctx.globalAlpha = pronta ? 1 : 0.35;
+    por(sprite('mina', {}, 84, ''), mx, my + 6);
+    ctx.globalAlpha = 1;
+    if (pronta) anel(mx, my + 3, 52 + Math.sin(relogio * 5) * 4, 29 + Math.sin(relogio * 5) * 2, '#ffd27a', 3, [12, 9]);
+    else etiqueta(mx, my + 4, Math.ceil(s.minaRecarga * PASSO) + 's', '#ffd27a', 18);
+    if (s.morteiro > 0) anel(s.morteiroX * W, s.morteiroY * H, 64, 34, '#ffe08a', 4, [10, 8]);
+    for (const e of s.inimigos) {
+      if (e.chefe === 5 && e.nevoa) { ctx.fillStyle = 'rgba(4,2,12,.62)'; ctx.fill(VIAS[e.pista]); }
+      if (e.chefe === 3) for (const p of [0, 1, 2]) {
+        const on = p === pistaAlvo(e), x = pistaX(p, posY(e, k)) * W, y = posY(e, k) * H + 24;
+        anel(x, y, 26, 14, on ? '#ffd27a' : '#5a86c8', on ? 5 : 2.5); if (on) { ctx.globalAlpha = 0.5; oval(ctx, x, y, 22, 11, '#ffd27a'); ctx.globalAlpha = 1; }
+      }
+      if (e.tipo === 'felino' && e.virou && !voando(e) || e.chefe === 1 && preparando(e)) {
+        pegadas(e.pista, '#ffd27a', 1);
+        if (e.chefe === 1 || e.chefe === 4 && e.idade < 245) {
+          for (const p of [e.pista, (e.pista + 1) % 3]) anel(pistaX(p, 0.5) * W, 0.5 * H, 44, 30, '#ff9a4d', 3, [10, 8]);
+          if (e.chefe === 4) pegadas((e.pista + 1) % 3, '#ffd27a', Math.min(1, (245 - e.idade) / 40));
+        }
+      }
+      if (preparando(e) || voando(e)) {
+        const falta = clamp((345 - e.idade - k) / 135, 0, 1);
+        anel(W / 2, H * 0.7, 74 + falta * 40, 30 + falta * 16, '#ff9a4d', 5, [18, 11]);
+        anel(posX(e, k) * W, posY(e, k) * H, 72, 22, '#ff9a4d', 4, [14, 9]);
+      }
+    }
+  }
+  function etiqueta(x, y, texto, cor, tam) {
+    ctx.font = `700 ${tam}px Orbitron, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(texto).width + tam * 1.2, h = tam * 1.7;
+    ctx.fillStyle = 'rgba(8,13,28,.9)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = cor; ctx.stroke();
+    ctx.fillStyle = cor; ctx.fillText(texto, x, y + 1);
+  }
+  function barra(x, y, w, h, k, cor) {
+    ctx.fillStyle = '#070a18'; ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, h / 2 + 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
+    if (k > 0) { ctx.fillStyle = cor; ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * Math.min(1, k)), h, h / 2); ctx.fill(); }
+  }
+  function desenharInimigos(k) {
+    const mira = alvo(s), fila = [...s.inimigos].sort((a, b) => a.idade - b.idade), rotulos = [];
+    for (const e of fila) {
+      const kk = e.preso > 0 ? 0 : k, fy = posY(e, kk), x = posX(e, kk) * W, chao = fy * H, amp = perto(fy) * (e.idade < 10 ? 0.6 + e.idade * 0.04 : 1);
+      const v = quadroDe(e, kk), topo = v.fig.a * v.k * amp, meia = v.fig.l * v.k * amp;
+      const alt = voando(e) ? Math.sin(clamp((e.idade + kk - 315) / 30, 0, 1) * Math.PI) * 120 : 0, y = chao - alt;
+      oval(ctx, x, chao, meia * 0.72, meia * 0.2, 'rgba(3,5,16,.5)');
+      const claro = iluminado(s, e);
+      if (claro) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; oval(ctx, x, chao, meia * 0.95, meia * 0.3, '#c98a2e'); ctx.restore(); }
+      ctx.globalAlpha = e.nevoa ? 0.4 + Math.sin(relogio * 5 + e.id) * 0.08 : e.idade < 8 ? e.idade / 8 : 1;
+      por(v, x, y, amp);
+      const g = golpes.get(e.id) || 0;
+      if (g > 0 || claro) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= Math.max(g * 0.45, claro ? 0.13 : 0); por(v, x, y, amp); ctx.restore(); }
+      ctx.globalAlpha = 1;
+      if (e.nevoa) for (let i = 0; i < 3; i++) { ctx.globalAlpha = 0.3; oval(ctx, x + Math.sin(relogio * 1.6 + i * 2 + e.id) * meia * 0.6, y - topo * (0.12 + i * 0.27), meia * 0.62, meia * 0.2, '#a98aff'); ctx.globalAlpha = 1; }
+      if (e.escudo > 0) {
+        const q = e.escudo / e.escudoMax;
+        ctx.save(); ctx.globalAlpha = (e === mira || e.chefe !== null || salta(e) || e.tipo === 'alien' ? 0.9 : 0.4) * (0.45 + q * 0.55);
+        const g2 = ctx.createRadialGradient(x, y - topo * 0.48, topo * 0.2, x, y - topo * 0.48, topo * 0.72);
+        g2.addColorStop(0, 'rgba(125,244,255,0)'); g2.addColorStop(1, 'rgba(125,244,255,.34)');
+        oval(ctx, x, y - topo * 0.48, meia * 1.02, topo * 0.62, g2, 2.5, '#8ff6ff');
+        ctx.beginPath(); ctx.ellipse(x, y - topo * 0.48, meia * 0.86, topo * 0.5, 0, 3.6, 4.5); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.stroke();
+        ctx.restore();
+      }
+      if (preparando(e)) { const p = 1 + Math.sin(relogio * 14) * 0.12; ctx.font = `900 ${38 * p}px Orbitron, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 8; ctx.strokeStyle = TINTA; ctx.strokeText('!', x, y - topo - 30); ctx.fillStyle = '#ffb04d'; ctx.fillText('!', x, y - topo - 30); }
+      if (e === mira || e.vida < e.vidaMax || e.chefe !== null) rotulos.push([e, x, y - topo - 9, e === mira]);
+    }
+    for (const [e, x, y, m] of rotulos) {                  // barras por cima de todos os corpos
+      if (e.chefe !== null) continue;                      // chefe tem barra grande no topo
+      const w = salta(e) ? 70 : 40;
+      if (e.escudo > 0) barra(x - w / 2, y - 7, w, 4, e.escudo / e.escudoMax, '#5ff0ff');
+      barra(x - w / 2, y, w, 5, e.vida / e.vidaMax, e.vida * 4 <= e.vidaMax ? '#ff9a4d' : '#7dff9a');
+      if (m) forma(ctx, `M${x - 8} ${y - 21} L${x + 8} ${y - 21} L${x} ${y - 11}Z`, '#ffd27a', 3);
+    }
+  }
+  function desenharFarol() {
+    const caiu = s.fase === 'perdeu', y = yFarol(), tremor = caiu ? Math.sin(relogio * 60) * 3 : 0;
+    oval(ctx, W / 2, y, 96, 22, 'rgba(3,5,16,.55)');
+    ctx.save();
+    if (caiu) { ctx.translate(W / 2, y); ctx.rotate((1.3 - fimT) * 0.12); ctx.translate(-W / 2, -y); ctx.filter = 'none'; ctx.globalAlpha = 0.75; }
+    por(sprite('farol', { andar: s.andar }, 160, s.andar), W / 2 + tremor, y);
+    for (const lado of [-1, 1]) {                          // dois canhões, os dois seguem o alvo
+      const b = bocaCanhao(lado), r = recuo === lado ? 7 : 0;
+      ctx.save(); ctx.translate(b.px, b.py); ctx.rotate(miraCanhao); ctx.lineJoin = 'round';
+      forma(ctx, `M-9 8 L-8 ${-30 + r} L-12 ${-30 + r} L-12 ${-40 + r} L12 ${-40 + r} L12 ${-30 + r} L8 ${-30 + r} L9 8Z`, '#8a80e8', 4.5);
+      traco(ctx, `M-4 2 L-4 ${-26 + r}`, '#dcd6ff', 3); oval(ctx, 0, 4, 13, 13, '#ffcf6a', 4.5); oval(ctx, 0, 4, 4, 4, '#8a4a2a');
+      ctx.restore();
+    }
+    ctx.restore();
+    if (!caiu) {
+      const l = lampada(), pulsa = 26 + Math.sin(relogio * 4) * 3, g = ctx.createRadialGradient(l.x, l.y, 2, l.x, l.y, pulsa * 2.2);
+      g.addColorStop(0, 'rgba(255,250,215,.95)'); g.addColorStop(0.3, 'rgba(255,205,90,.55)'); g.addColorStop(1, 'rgba(255,160,40,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; oval(ctx, l.x, l.y, pulsa * 2.2, pulsa * 2.2, g); ctx.restore();
+    }
+    if (s.barreira > 0) {
+      const a = s.barreira < 30 ? 0.5 + Math.sin(relogio * 30) * 0.4 : 1, cx = W / 2, cy = H * 0.765, R = 142;
+      ctx.save(); ctx.globalAlpha = a;
+      const g = ctx.createRadialGradient(cx, cy, R * 0.45, cx, cy, R); g.addColorStop(0, 'rgba(95,240,255,.04)'); g.addColorStop(1, 'rgba(95,240,255,.42)');
+      Neon.glow(ctx, '#7df4ff', 28); oval(ctx, cx, cy, R, R * 0.96, g, 5, '#a8fbff'); ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.ellipse(cx, cy, R - 4, R * 0.96 - 4, 0, 0, TAU); ctx.clip();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(190,252,255,.4)';
+      for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
+        const hx = cx + (i + (j & 1) / 2) * 38, hy = cy + j * 33;
+        ctx.beginPath(); for (let q = 0; q < 6; q++) ctx.lineTo(hx + Math.sin(q / 6 * TAU) * 21, hy + Math.cos(q / 6 * TAU) * 21); ctx.closePath(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  function desenharTiros(dt) {
+    for (const t of tiros) {
+      t.t += dt / 0.11;
+      const k = Math.min(1, t.t), x = t.x + (t.tx - t.x) * k, y = t.y + (t.ty - t.y) * k, r = Math.max(0, k - 0.45), cor = t.frio ? '#8ff6ff' : '#ffd27a';
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; Neon.glow(ctx, cor, 22);
+      ctx.beginPath(); ctx.moveTo(t.x + (t.tx - t.x) * r, t.y + (t.ty - t.y) * r); ctx.lineTo(x, y);
+      ctx.lineWidth = 9; ctx.strokeStyle = cor; ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+      if (t.t < 0.5) oval(ctx, t.x, t.y, 15 * (1 - t.t), 15 * (1 - t.t), '#fff3c0');
+      ctx.restore();
+      if (t.t >= 1) { golpes.set(t.id, 1); particles.burst(t.tx, t.ty, cor, 5, 130, 2.8); }
+    }
+    tiros = tiros.filter(t => t.t < 1);
+    for (const c of cadeias) {
+      c.t -= dt;
+      ctx.save(); ctx.globalAlpha = clamp(c.t / 0.2, 0, 1); Neon.glow(ctx, '#7df4ff', 20); ctx.beginPath(); ctx.moveTo(c.x, c.y);
+      for (let i = 1; i <= 6; i++) ctx.lineTo(c.x + (c.x2 - c.x) * i / 6 + (i < 6 ? Neon.rand(-9, 9) : 0), c.y + (c.y2 - c.y) * i / 6 + (i < 6 ? Neon.rand(-9, 9) : 0));
+      ctx.lineWidth = 3.5; ctx.strokeStyle = '#d8fdff'; ctx.stroke(); ctx.restore();
+    }
+    cadeias = cadeias.filter(c => c.t > 0);
+  }
+
+  // O texto que ensina o jogo na hora em que a coisa acontece.
+  function dica() {
+    const b = chefeVivo(s), l = p => p === 1 ? 'pista do centro' : 'pista ' + LADOS[p];
+    if (s.barreira > 0 && (b || saltador(s))) return 'Barreira ativa nas três pistas';
+    if (b) {
+      if (voando(b) && s.recarga === 0) return 'Impacto! Use a Barreira';
+      if (preparando(b)) {
+        if (b.chefe === 4 && b.idade < 245) return 'Pegadas falsas somem. Espere.';
+        if (s.recarga > 0) return `Salto! Poder em ${Math.ceil(s.recarga * PASSO)}s`;
+        return b.escudo > 0 || b.nevoa ? 'Escudo de pé: use a Barreira' : `Pulso agora, ${l(b.pista)}`;
+      }
+      return [`Luz no Capitão, ${l(b.pista)}: ele se divide`, `Quebre o escudo, ${l(b.pista)}, e siga as pegadas`,
+        b.virou ? `Sino! Ela foi pra ${l(b.pista)}` : `No sino ela troca pra ${l((b.pista + 1) % 3)}`,
+        `Luz na sonda acesa: ${l(pistaAlvo(b))}`, `Quebre o escudo, ${l(b.pista)}`,
+        b.nevoa ? `Escuridão: luz na ${l(b.pista)}` : b.escudo > 0 ? `Quebre o escudo, ${l(b.pista)}` : 'Ela vai saltar: guarde o Pulso'][b.chefe];
+    }
+    const w = saltador(s);
+    if (w) return s.recarga > 0 ? `Salto! Poder em ${Math.ceil(s.recarga * PASSO)}s` : voando(w) ? 'Agora! Barreira' : `Lobo vai saltar, ${l(w.pista)}: Pulso ou Barreira`;
+    const a = s.inimigos.find(emissor); if (a) return `Alien protege o grupo: luz na ${l(a.pista)}`;
+    const n = s.inimigos.find(e => e.nevoa); if (n) return `Vampiro na névoa: luz na ${l(n.pista)}`;
+    if (s.inimigos.some(e => e.tipo === 'felino')) return 'O felino troca de pista no meio do caminho';
+    if (s.noite === 1 && s.onda === 1) {
+      if (s.passo < 120) return 'Zumbis seguem a luz: leve-os pra mina, à esquerda';
+      if (s.passo < 175 && s.luz === 0) return 'Segure a luz até os olhos apagarem';
+      if (s.passo < 350) return s.inimigos.some(e => e.tipo === 'lobo' && e.escudo === 0) ? 'Escudo quebrado. Prepare o Pulso' : 'Luz na direita: quebre o escudo do lobo';
+      if (s.passo < 600) return 'Pulso e Barreira dividem uma carga de 18 s';
+    }
+    if (!s.agiu) return 'Mire ou use um poder para ganhar nesta onda';
+    if (s.pagos < 3) return `Abates ${s.abates}/${[1, 6, 12][s.pagos]} para +1 engrenagem`;
+    return s.minaRecarga > 0 ? '' : `Mina pronta: ${l(s.mina)}`;
+  }
+  function desenharHud() {
+    ctx.fillStyle = tom(ctx, 0, 84, 'rgba(8,13,28,.88)', 'rgba(8,13,28,0)'); ctx.fillRect(0, 0, W, 84);
+    // os botões do tema têm tamanho fixo em pixels da tela: o placar mora no vão entre eles
+    const u = W / (canvas.clientWidth || W), bt = window.innerWidth <= 700 ? 48 : 40;
+    const x0 = (bt + 18) * u, x1 = W - (bt + 66) * u, meio = (x0 + x1) / 2, base = Math.max(84, (bt + 12) * u + 15);
+    const k = s.vida / s.capacidade, cor = k > 0.35 ? '#ff7a9a' : '#ff4d5e';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.save(); ctx.translate(x0 + 13 - 104, 0); forma(ctx, 'M104 47 Q86 34 93 25 Q100 19 104 28 Q108 19 115 25 Q122 34 104 47Z', cor, 3); ctx.restore();
+    ctx.font = '900 22px Orbitron, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(s.vida, x0 + 32, 28);
+    barra(x0 + 32, 43, meio - x0 - 42, 7, k, cor);
+    ctx.textAlign = 'right'; ctx.font = '700 16px Orbitron, sans-serif'; ctx.fillStyle = '#ffe9bf'; ctx.fillText(`ONDA ${s.onda}/${ONDAS}`, x1, 28);
+    barra(meio + 4, 43, x1 - meio - 6, 7, s.passo / (duracao(s) * 30), '#ffc765');
+    const b = chefeVivo(s), d = dica();
+    if (d) {
+      let tam = 17; ctx.font = `700 ${tam}px Orbitron, sans-serif`;
+      while (tam > 12 && ctx.measureText(d).width > W - 60) ctx.font = `700 ${--tam}px Orbitron, sans-serif`;
+      etiqueta(W / 2, base, d, saltador(s) ? '#ffb04d' : '#ffe9bf', tam);
+    }
+    if (b) {
+      const nome = DISTRITOS[b.chefe].chefe.toUpperCase();
+      ctx.textAlign = 'center'; ctx.font = '900 17px Orbitron, sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = TINTA;
+      ctx.strokeText(nome, W / 2, base + 32); ctx.fillStyle = '#ffd0c4'; ctx.fillText(nome, W / 2, base + 32);
+      barra(90, base + 46, W - 180, 9, b.vida / b.vidaMax, '#ff6b7d'); if (b.escudo > 0) barra(90, base + 60, W - 180, 6, b.escudo / b.escudoMax, '#5ff0ff');
+    }
+    ctx.textAlign = 'left'; ctx.font = `700 ${18 + moedaT * 5}px Orbitron, sans-serif`; ctx.fillStyle = '#ffd27a'; ctx.fillText(`⚙ ${perfil.moedas}`, 16, H * 0.868);
+    ctx.textAlign = 'right'; ctx.font = '700 16px Orbitron, sans-serif'; ctx.fillStyle = '#c4bcff'; ctx.fillText(`NOITE ${s.noite}`, W - 16, H * 0.868);
+  }
+  function render(dt) {
+    const e = canvas.width / W;
+    if (Math.abs(e - escala) > 0.01) { escala = e; cache.clear(); cenaD = -1; }
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (!s) { ctx.fillStyle = '#080d1c'; ctx.fillRect(0, 0, W, H); return; }
+    if (cenaD !== s.distrito) { cenaD = s.distrito; cena = pintarCenario(cenaD, Math.min(2, escala)); }
+    const k = state === 'jogando' || state === 'menu' ? acc / PASSO : 0;
+    ctx.save();
+    if (shake > 0.3) ctx.translate(Neon.rand(-shake, shake) * 0.5, Neon.rand(-shake, shake) * 0.5);
+    ctx.drawImage(cena, 0, 0, W, H);
+    if (s.fase !== 'perdeu') desenharLuz(k);
+    desenharChao(k);
+    desenharInimigos(k);
+    for (const m of mortos) {
+      m.t += dt * 3.2;
+      ctx.save(); ctx.globalAlpha = clamp(1 - m.t, 0, 1); por(m, m.x, m.y - m.t * 16, 1 + m.t * 0.16);
+      ctx.globalCompositeOperation = 'lighter'; por(m, m.x, m.y - m.t * 16, 1 + m.t * 0.16); ctx.restore();
+    }
+    mortos = mortos.filter(m => m.t < 1);
+    desenharFarol();
+    desenharTiros(dt);
+    particles.draw(ctx);
+    if (state !== 'menu') desenharTextos(dt); else textos = [];
+    ctx.restore();
+    if (state !== 'menu') desenharHud();
+    if (flash.t > 0) { ctx.globalAlpha = Math.min(0.4, flash.t); ctx.fillStyle = flash.cor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  }
+
+  // Tela inicial: uma noite de verdade jogando sozinha atrás do título.
+  function vitrine() {
+    if (!s || s.fase !== 'jogando' || s.passo > 1100) { s = novaNoite(perfilNovo(), 6); s.andar = 2; s.onda = 2; s.passo = 0; limparCena(); }
+    if (s.passo % 12 === 0) {
+      const w = saltador(s), n = s.inimigos.find(e => e.nevoa);
+      mirar(s, w && w.idade > 234 ? w.pista : n ? n.pista : s.mina);
+      if (w && w.idade > 246) poder(s, true);
+    }
+  }
+  function loop(agora) {
+    const dt = Math.max(0, Math.min(0.1, (agora - ultimo) / 1000)); // `ultimo` pode vir de performance.now(), que passa do carimbo do quadro
+    ultimo = agora; relogio += dt;
+    if (state === 'jogando' || state === 'menu') {
+      acc += dt;
+      while (acc >= PASSO) {
+        acc -= PASSO;
+        if (state === 'menu') vitrine();
+        passo(s);
+        if (s.fase !== 'jogando') { acc = 0; break; }
+      }
+      eventos();
+      if (state === 'jogando') {
+        pintarComandos();
+        Neon.audio.music.intensity(s.onda / ONDAS * 0.6 + (chefeVivo(s) ? 0.4 : saltador(s) ? 0.2 : 0));
+        if (s.fase === 'peca') { gravar(); abrirPecas(); }
+        else if (s.fase === 'venceu' || s.fase === 'perdeu') acabou();
+      }
+    } else if (state === 'apagando' && (fimT -= dt) <= 0) mostrarFim();
+    if (state !== 'pausado' && state !== 'peca') {
+      particles.update(dt);
+      pulsoT = Math.max(0, pulsoT - dt * 2.2); recuo = tiros.length ? recuo : 0; moedaT = Math.max(0, moedaT - dt * 3);
+      shake *= Math.pow(0.002, dt); flash.t -= dt;
+      for (const [id, g] of golpes) { if (g - dt * 7 <= 0) golpes.delete(id); else golpes.set(id, g - dt * 7); }
+    }
+    if (state !== 'mapa') render(state === 'pausado' || state === 'peca' ? 0 : dt);
+    requestAnimationFrame(loop);
+  }
+  pintarPlacar(); vitrine();
+  els.startBtn.focus({ preventScroll: true });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
