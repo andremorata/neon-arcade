@@ -38,6 +38,7 @@
   // novo: data em que o jogo entrou. Por 30 dias, até o jogador abrir, ganha o
   // selo NOVO e fica no topo do menu.
   const GAMES = [
+    { key: 'fangspire', emoji: '🐺', name: 'FANGSPIRE', desc: 'Defenda o farol: a luz atrai zumbis até a mina e quebra escudos, o Pulso cancela o salto do lobo. Doze noites, seis chefes e oficina.', href: 'games/neon-fangspire.html', color: '#ffc765', novo: '2026-12-25' },
     { key: 'batida', emoji: '🎛️', name: 'NEON BATIDA', desc: 'Sequenciador de batidas: acenda os quadrinhos de bateria, baixo e melodia e deixe o loop rodar. Toque junto no teclado.', href: 'games/neon-batida.html', color: '#afa3f5', novo: '2026-11-25' },
     { key: 'darknoise', emoji: '🌧️', name: 'DARK NOISE', desc: 'ARPG de ação na chuva de Porto Vésper: cidade aberta, Mercenário, loot e biscates no Mercado Baixo. Protótipo.', href: 'arpg/index.html', color: '#e9b77c' },
     { key: 'piao', emoji: '🌀', name: 'NEON SPINNERS', desc: 'Batalha de piões em 4 estádios: tire o rival do prato, estoure a trava dele ou gire mais. 12 adversários, piões novos e melhorias.', href: 'games/neon-piao.html', color: '#7fd8ff' },
@@ -81,6 +82,7 @@
     if (key === 'mines') return val ? `⏱ ${(val / 60) | 0}:${String(val % 60).padStart(2, '0')}` : '';
     if (key === 'salto' || key === 'planador') return val ? `🏆 ${val} m` : '';
     if (key === 'nucleo') return val ? `🏆 ${val} pessoas` : '';
+    if (key === 'fangspire') return val ? `🏆 noite ${val}` : '';
     if (key === 'torres') return val ? `🏆 onda ${val}` : '';
     if (key === 'garrafas' || key === 'darknoise') return val ? `🏆 nível ${val}` : '';
     return val ? `🏆 ${val}` : '';
