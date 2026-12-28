@@ -470,6 +470,18 @@ assert.strictEqual(garagem.modeloSalvo({ aberta: 8, carro: 0 }), 0, 'Wheels: pod
 for (const carro of [-1, 9, '2', null]) assert.strictEqual(garagem.modeloSalvo({ aberta: 4, carro }), 1, 'Wheels: seleção inválida tem retorno seguro');
 assert.strictEqual(garagem.modeloSalvo({ aberta: 0, carro: 4, comprados: [4] }), 4, 'Wheels: carro comprado vale desde o começo');
 assert.strictEqual(garagem.modeloSalvo({ aberta: 0, carro: 4, comprados: [3] }), 0, 'Wheels: carro não comprado não vale');
+// Sem save, com save antigo ou corrompido, a garagem precisa da lista de comprados.
+const carregarWheels = new Function('localStorage', 'CARROS', `
+  ${wheels.match(/  const SAVE_KEY = .*;/)[0]}
+  ${wheels.match(/  const saveVazio = .*;/)[0]}
+  ${block(wheels, '  function carregarSave()')}
+  return carregarSave();
+`);
+for (const bruto of [null, '{"v":1,"aberta":4,"moedas":900}', '{quebrado']) {
+  const save = carregarWheels({ getItem: () => bruto }, W.CARROS);
+  assert.deepStrictEqual(save.comprados, [], `Wheels: save ${bruto} abre com a lista de comprados vazia`);
+  assert.strictEqual(save.moedas, bruto && bruto.includes('900') ? 900 : 0, `Wheels: save ${bruto} mantém o saldo certo`);
+}
 // Executa a chegada real: desbloqueio, equipagem e persistência na mesma gravação.
 const finalizarWheels = new Function('save', 'pistaN', 'liberados', 'PISTAS', 'K', `
   let state, fimT, novoModelo = null, pb, persisted;

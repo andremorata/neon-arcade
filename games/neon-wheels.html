@@ -1033,7 +1033,7 @@
   // ── save ──────────────────────────────────────────
   // v pra migrar sem apagar o progresso. Nunca renomear a chave.
   const SAVE_KEY = 'neon-wheels-save';
-  const saveVazio = () => ({ v: 1, aberta: 0, moedas: 0, pistas: {}, up: { motor: 0, pneu: 0, tanque: 0, giro: 0 } });
+  const saveVazio = () => ({ v: 1, aberta: 0, moedas: 0, pistas: {}, up: { motor: 0, pneu: 0, tanque: 0, giro: 0 }, comprados: [] });
   function liberados(s) {
     return 1 + CONJUNTOS.slice(1).filter((_, i) => s.aberta >= PISTAS.find(p => p.conj === i + 1).n).length;
   }
